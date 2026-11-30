@@ -34,9 +34,18 @@
 #storyScripts[hidden],#storyScripts [hidden]{display:none}
 .story-script-heading,.story-script-picker,.story-script-title{display:flex;align-items:center;gap:6px}
 .story-script-heading{justify-content:space-between}
+.story-script-heading>div{display:flex;gap:4px}
 .story-script-picker select,.story-script-title input{flex:1;min-width:0}
 .story-script-editor{display:flex;flex:1;min-height:0;flex-direction:column;gap:8px}
 #storyScriptBody{flex:1;min-height:0;resize:none;tab-size:4;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.7;
  font:14px/1.7 Consolas,"Microsoft YaHei",monospace;color:var(--ui-text,#32342f);background:var(--ui-field,#fffdf7);padding:12px}
 #storyScripts button{white-space:nowrap;padding:4px 7px}
 @media(max-width:500px){#storyScripts{flex-basis:min(57%,250px);padding:5px;gap:5px}#storyScripts button{padding:4px}.story-tools{top:4px;left:4px}}
+
+
+/* Both surfaces keep their full reading width when the pane cannot fit two columns. */
+@media(max-width:700px){
+ main:has(>#storyScripts:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
+ main:has(>#storyScripts:not([hidden]))>#canvas{grid-area:1/1;min-height:0}
+ #storyScripts:not([hidden]){grid-area:2/1;min-height:0;border-left:0;border-top:1px solid var(--ui-line,#ccc)}
+}

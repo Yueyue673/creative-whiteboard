@@ -5,14 +5,27 @@
  panel.id='storyScripts';
  panel.hidden=true;
  panel.setAttribute('aria-label','剧本');
- panel.innerHTML='<div class="story-script-heading"><strong>剧本</strong><button type="button" id="storyScriptClose">关闭</button></div>'+
-  '<div class="story-script-picker"><select id="storyScriptPick" aria-label="打开剧本"></select><button type="button" id="storyScriptNew">新建</button></div>'+
-  '<div class="story-script-editor" hidden><div class="story-script-title"><input id="storyScriptTitle" maxlength="120" aria-label="剧本名称">'+
+ panel.innerHTML='<div class="story-script-heading"><strong>剧本</strong><div><button type="button" id="storyScriptNew">新建</button><button type="button" id="storyScriptClose">关闭</button></div></div>'+
+  '<div class="story-script-picker"><select id="storyScriptPick" aria-label="打开剧本"></select>'+
+  '<button type="button" id="storyScriptRename" aria-expanded="false" aria-controls="storyScriptNameRow">改名</button>'+
   '<button type="button" id="storyScriptIndent" title="缩进当前行，或按 Ctrl+M">台词缩进</button></div>'+
+  '<div class="story-script-editor" hidden><div class="story-script-title" id="storyScriptNameRow" hidden><input id="storyScriptTitle" maxlength="120" aria-label="剧本名称"></div>'+
   '<textarea id="storyScriptBody" aria-label="剧本正文" maxlength="250000" spellcheck="false" placeholder="场景 1　窗边 · 内 · 日&#10;&#10;她翻过一张纸。"></textarea></div>';
  document.querySelector('main').append(panel);
  const pick=$('storyScriptPick'),title=$('storyScriptTitle'),body=$('storyScriptBody'),create=$('storyScriptNew'),indent=$('storyScriptIndent');
- const editor=panel.querySelector('.story-script-editor');
+ const editor=panel.querySelector('.story-script-editor'),rename=$('storyScriptRename'),nameRow=$('storyScriptNameRow');
+ function showName(open){
+  nameRow.hidden=!open;
+  rename.setAttribute('aria-expanded',String(open));
+  if(open){title.focus();title.select()}
+ }
+ rename.onclick=()=>showName(nameRow.hidden);
+ title.onblur=event=>{if(event.relatedTarget!==rename)showName(false)};
+ title.onkeydown=event=>{
+  if(event.isComposing||event.key!=='Enter')return;
+  event.preventDefault();
+  body.focus();
+ };
  let owner='';
  const writable=()=>board&&boardId===owner&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
  const drafts=()=>Array.isArray(board?.storyDrafts)?board.storyDrafts:[];
@@ -23,11 +36,12 @@
   const edit=!!writable();
   title.readOnly=body.readOnly=!edit;
   create.disabled=!edit||drafts().length>=30;
-  indent.disabled=!edit;
+  indent.disabled=rename.disabled=!edit||!draft();
  }
  function showDraft(){
   const item=draft();
   editor.hidden=!item;
+  showName(false);
   title.value=item?.title||'';
   body.value=item?.text||'';
   updateAvailability();
@@ -53,7 +67,9 @@
   panel.hidden=false;
   preference(true);
   sync();
-  if(editor.hidden)create.focus();else body.focus();
+  if(editor.hidden)create.focus();
+  else if(matchMedia("(max-width: 700px)").matches)pick.focus({preventScroll:true});
+  else body.focus();
  }
  function close(){
   preference(false);
@@ -67,8 +83,7 @@
   board.storyActiveDraft=item.id;
   sync();
   change();
-  title.focus();
-  title.select();
+  showName(true);
  }
  create.onclick=newDraft;
  $('storyScriptClose').onclick=close;
@@ -108,7 +123,7 @@
   document.execCommand('insertText',false,'\n'+prefix);
  };
  window.addEventListener('creative-board-loading',()=>{
-  if(loading){title.readOnly=body.readOnly=true;create.disabled=indent.disabled=true;return}
+  if(loading){title.readOnly=body.readOnly=true;create.disabled=indent.disabled=rename.disabled=true;return}
   if(boardId!==owner){panel.hidden=!preference();sync()}
   else updateAvailability();
  });
