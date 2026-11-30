@@ -237,10 +237,13 @@
   const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
   return {parentId,index:position,intent:'order',targetId:overHeading?targetId:null,placement};
  }
+ function storyControlBounds(){
+  return [$('creationDock'),$('canvasTools'),tools].map(el=>el.getBoundingClientRect()).filter(r=>r.height);
+ }
  function nestCueY(box,x,w,h){
   const {x:panX,y:panY,z}=view(),rect=canvas.getBoundingClientRect();
   const left=rect.left+panX+x*z,right=left+w*z,top=rect.top+panY;
-  const blockers=[$('creationDock'),$('canvasTools'),tools,dropStatus].map(el=>el.getBoundingClientRect())
+  const blockers=[...storyControlBounds(),dropStatus.getBoundingClientRect()]
    .filter(r=>r.height&&r.left<right&&r.right>left);
   const toWorld=y=>(y-top)/z;
   const start=toWorld(rect.top+4),end=toWorld(rect.bottom-4),gap=4/z;
@@ -466,6 +469,36 @@
   const index=location==='inside'?peers.length:peers.indexOf(anchor)+(location==='after'?1:0);
   return {parentId,index,peers,anchor};
  }
+ function revealNewPart(node,anchor){
+  const {x,y,z}=view(),rect=canvas.getBoundingClientRect();
+  const margin=Math.min(16,rect.width/8,rect.height/8);
+  const heading=n=>({left:x+n.x*z,right:x+(n.x+n.w)*z,top:y+n.y*z,
+   bottom:y+(n.y+Math.min(n.h,whiteboardStoryLayout.heading))*z});
+  const added=heading(node),reference=anchor?heading(anchor):added;
+  // Preserve both titles where they fit, and prioritize the beginning of
+  // the new title when the pane is narrower than the pair.
+  function shift(start,end,otherStart,otherEnd,low,high){
+   const pairStart=Math.min(start,otherStart),pairEnd=Math.max(end,otherEnd);
+   if(pairEnd-pairStart<=high-low){start=pairStart;end=pairEnd}
+   if(end-start>high-low||start<low)return low-start;
+   return end>high?high-end:0;
+  }
+  const dx=shift(added.left,added.right,reference.left,reference.right,margin,rect.width-margin);
+  const left=rect.left+Math.max(margin,Math.min(added.left,reference.left)+dx);
+  const right=rect.left+Math.min(rect.width-margin,Math.max(added.right,reference.right)+dx);
+  let top=margin,bottom=rect.height-margin;
+  for(const control of storyControlBounds()){
+   if(control.left>=right||control.right<=left)continue;
+   if(control.top<rect.top+rect.height/2)top=Math.max(top,control.bottom-rect.top+8);
+   else bottom=Math.min(bottom,control.top-rect.top-8);
+  }
+  if(bottom-top<added.bottom-added.top){top=margin;bottom=rect.height-margin}
+  const dy=shift(added.top,added.bottom,reference.top,reference.bottom,top,bottom);
+  if(dx||dy){
+   board.view={x:x+dx,y:y+dy,z};
+   moveView();
+  }
+ }
  function createFrame(kind,placement){
   if(!enabled())return;
   const label=kind==='part'?'Part':'灵感文件夹',owner=board;
@@ -504,10 +537,22 @@
    }
    board.nodes.push(node);
    selectNode(node.id);
-   const r=canvas.getBoundingClientRect(),vx=node.x*view().z+view().x,vy=node.y*view().z+view().y;
-   if(vx<0||vy<0||vx+node.w*view().z>r.width||vy+node.h*view().z>r.height)focusNode(node);
+   if(kind==='part')revealNewPart(node,destination?.anchor);
+   else{
+    const r=canvas.getBoundingClientRect(),vx=node.x*view().z+view().x,vy=node.y*view().z+view().y;
+    if(vx<0||vy<0||vx+node.w*view().z>r.width||vy+node.h*view().z>r.height)focusNode(node);
+   }
    change();
   });
+  const input=$('nameInput'),confirm=$('dialogActions').lastElementChild;
+  input.addEventListener('keydown',event=>{
+   if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){
+    event.preventDefault();
+    event.stopPropagation();
+    confirm.click();
+   }
+  });
+  onDialogDismiss(()=>{if(board===owner)canvas.focus({preventScroll:true})});
  }
 
  const tools=document.createElement('details');

@@ -102,10 +102,12 @@ async function run(){
   assert.deepEqual((await state()).nodes,initial.nodes);
   const relativePart=async(location,label)=>{
    const input=frame.locator('#dialog input');
+   const camera=await frame.evaluate(()=>clone(view()));
    assert.match(await frame.locator('#dialog h2').textContent(),/门外的声音/);
    await input.fill(label);
    await frame.getByRole('button',{name:'确定',exact:true}).click();
    const current=await state(),created=current.nodes.find(n=>n.title===label);
+   assert.deepEqual(await frame.evaluate(()=>clone(view())),camera,'a visible new Part keeps the camera stationary');
    assert.equal(created.storyParent,location==='inside'?'story-door':'story-middle');
    const siblings=current.nodes.filter(n=>n.storyRole==='part'&&n.storyParent===created.storyParent)
     .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id);
@@ -425,6 +427,50 @@ async function run(){
    await peerPage.keyboard.press('Control+z');
    assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
    assert.deepEqual(await peerFrame.evaluate(()=>clone(board.edges)),edges);
+   if(narrow){
+    const originalAnchor=await titleRect('scene-b'),edge=peerCanvas.x+peerCanvas.width;
+    const delta=edge-24-originalAnchor.x-originalAnchor.width;
+    const grip=delta<0?edge-18:peerCanvas.x+18,gripY=peerCanvas.y+peerCanvas.height*.6;
+    await peerPage.mouse.move(grip,gripY);
+    await peerPage.mouse.down({button:'right'});
+    await sweep(grip+delta,gripY);
+    await peerPage.mouse.up({button:'right'});
+    const reference=await titleRect('scene-b');
+    assert(Math.abs(reference.x+reference.width-(edge-24))<2);
+    const snapshot=()=>peerFrame.evaluate(()=>({nodes:clone(board.nodes),view:clone(view()),history:history.length}));
+    const before=await snapshot(),dialog=peerFrame.locator('#dialog'),name=dialog.locator('#nameInput');
+    const openInsertion=async()=>{
+     await peerFrame.locator('[data-id=scene-b] h3').click({button:'right'});
+     await peerFrame.getByRole('menuitem',{name:'在后面新建 Part',exact:true}).click();
+     assert.equal(await name.evaluate(el=>el===document.activeElement),true);
+    };
+    await openInsertion();
+    await name.fill('取消的段落');
+    await name.press('Escape');
+    assert.equal(await dialog.isVisible(),false);
+    assert.deepEqual(await snapshot(),before,'Escape must preserve the order, camera and Undo');
+    await openInsertion();
+    await name.fill('过道后的新段');
+    await name.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true});
+    assert(await dialog.isVisible(),'IME confirmation leaves the Part name dialog open');
+    await name.press('Enter');
+    assert.equal(await dialog.isVisible(),false,'Enter in the name field confirms the insertion');
+    const result=await snapshot(),inserted=result.nodes.find(n=>n.title==='过道后的新段');
+    assert(inserted&&inserted.storyParent==='sequence-root');
+    assert.deepEqual(await readSiblings(),['scene-a','scene-b',inserted.id,'scene-c']);
+    assert.equal(result.view.z,before.view.z);
+    assert.equal(result.view.y,before.view.y);
+    const settled=await titleRect(inserted.id),anchor=await titleRect('scene-b');
+    assert(anchor.x>=peerCanvas.x&&settled.x+settled.width<=edge);
+    assert(Math.abs(settled.x+settled.width-(edge-16))<2,'reveal the new title with the smallest horizontal shift');
+    assert(result.history===before.history+1);
+    await peerPage.keyboard.press('Control+z');
+    const restored=await snapshot();
+    assert.deepEqual(restored.nodes,before.nodes);
+    assert.deepEqual(restored.view,before.view);
+    assert.deepEqual(await titleRect('scene-b'),reference);
+    if(split)assert(await peerPage.locator('.right-empty').isVisible());
+   }
    if(!narrow){
     const bottom=peerCanvas.y+peerCanvas.height;
     const dock=await peerFrame.locator('#creationDock').boundingBox();
