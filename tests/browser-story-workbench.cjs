@@ -1,0 +1,250 @@
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const {chromium}=require('playwright');
+
+async function run(){
+ const root=path.resolve(__dirname,'..'),data=await fs.mkdtemp(path.join(os.tmpdir(),'wb-story-'));
+ const port=await require('./browser-port.cjs')(),url='http://127.0.0.1:'+port;
+ const server=spawn(process.env.PYTHON||'python',['server.py'],{cwd:root,windowsHide:true,
+  env:{...process.env,CREATIVE_BOARD_PORT:String(port),CREATIVE_BOARD_DATA_DIR:data}});
+ let browser;
+ try{
+  for(let i=0;;i++){
+   try{if((await fetch(url+'/api/health')).ok)break}catch{}
+   assert(i<80,'The isolated server did not start');
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  const empty={format:'creative-board',version:1,name:'创作工作台测试',nodes:[],edges:[],view:{x:80,y:80,z:1}};
+  async function fixture(id,value=empty){
+   const response=await fetch(url+'/api/boards/'+id,{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(value)});
+   assert.equal(response.status,200);
+  }
+  await fixture('story');
+  await fixture('legacy',{...empty,name:'旧白板',nodes:[
+   {id:'old-frame',type:'frame',title:'旧分组',x:50,y:70,w:450,h:230},
+   {id:'old-paper',type:'note',title:'旧内容',x:90,y:115,w:260,h:130,sizeMode:'manual'}
+  ]});
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  const page=await browser.newPage({viewport:{width:1520,height:970}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(url+'/?board=story');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='story'&&!pane(current()).state().loading);
+  const activeFrame=async()=>await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  let frame=await activeFrame();
+  await frame.waitForFunction(()=>window.whiteboardStory&&board&&!loading);
+  const menu=async label=>{
+   const summary=frame.locator('.story-tools summary');
+   await summary.click();
+   await frame.getByRole('button',{name:label,exact:true}).click();
+  };
+  const node=id=>frame.locator('#nodes > .node[data-id="'+id+'"]');
+  const state=()=>frame.evaluate(()=>JSON.parse(JSON.stringify({nodes:board.nodes,edges:board.edges,drafts:board.storyDrafts,history:history.length})));
+  const get=(s,id)=>s.nodes.find(n=>n.id===id);
+  const currentParent=async id=>(await state()).nodes.find(n=>n.id===id).storyParent;
+  const parent=async(id,expected)=>assert.equal((await currentParent(id))||null,expected);
+  const link=()=>frame.locator('[data-edge=story-echo] .connector-line').getAttribute('d');
+  const box=async id=>{const b=await node(id).boundingBox();assert(b,id);return b};
+  const point=async(id,dx=.5,dy=18)=>{const b=await box(id);return{x:b.x+b.width*dx,y:b.y+Math.min(dy,b.height/2)}};
+  const start=async id=>{
+   const at=await point(id,.32,16);
+   await page.mouse.move(at.x,at.y);
+   await page.mouse.down();
+  };
+  const move=async point=>page.mouse.move(point.x,point.y,{steps:12});
+  const preview=frame.locator('.story-drop-status');
+  await menu('放入创作样例');
+  await frame.waitForFunction(()=>board.nodes.some(n=>n.id==='story-quiet'&&n.w<110)&&[...document.querySelectorAll('.story-auto img')].every(img=>img.naturalWidth));
+  await frame.locator('#fit').click();
+  const initial=await state(),lookup=id=>get(initial,id);
+  assert.equal(initial.nodes.filter(n=>n.storyRole==='part'&&!n.storyParent).length,3);
+  assert(lookup('story-quiet').w<110&&lookup('story-quiet').h<95);
+  assert(lookup('story-long').w>lookup('story-quiet').w&&lookup('story-long').h>lookup('story-quiet').h);
+  const imageStats=await frame.locator('.story-auto img').evaluateAll(images=>images.map(im=>({
+   source:im.naturalWidth/im.naturalHeight,view:im.clientWidth/im.clientHeight,fit:getComputedStyle(im).objectFit
+  })));
+  assert.equal(imageStats.length,2);
+  assert(imageStats.some(im=>im.source>2)&&imageStats.some(im=>im.source<.6));
+  assert(imageStats.every(im=>im.fit==='contain'&&Number.isFinite(im.view)));
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-sample.png'});
+  const pathBefore=await link(),doorBefore=await box('story-open'),outside=await point('story-open',.1,15),other=await box('story-spare');
+  await start('story-light');
+  await move(outside);
+  await preview.waitFor({state:'visible'});
+  assert.match(await preview.textContent(),/移到成片/);
+  assert.notEqual(await link(),pathBefore);
+  assert.notEqual((await box('story-open')).x,doorBefore.x);
+  assert.deepEqual(await box('story-spare'),other);
+  assert.deepEqual(await state(),initial,'preview must not change persisted model or Undo');
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-drag.png'});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await preview.isVisible(),false);
+  assert.deepEqual(await state(),initial);
+  assert.equal(await link(),pathBefore);
+  await start('story-light');await move(outside);await page.mouse.up();
+  await parent('story-light',null);
+  await parent('story-wide','story-light');
+  assert.deepEqual((await state()).edges,initial.edges);
+  await frame.locator('#fit').click();
+  const end=await point('story-end');
+  await start('story-light');await move(end);
+  assert.match(await preview.textContent(),/放入 结尾/);
+  await page.mouse.up();
+  await parent('story-light','story-end');
+  await frame.locator('#fit').click();
+  const middle=await point('story-middle');
+  await start('story-light');await move(middle);
+  assert.match(await preview.textContent(),/放入 进入房间/);
+  await page.mouse.up();
+  await parent('story-light','story-middle');
+  assert.deepEqual((await state()).edges,initial.edges);
+  await page.keyboard.press('Control+z');
+  await parent('story-light','story-end');
+  await page.keyboard.press('Control+Shift+z');
+  await parent('story-light','story-middle');
+  await frame.locator('#fit').click();
+  const last=await point('story-end',.98),quietBefore=await box('story-quiet');
+  const rootOrder=(await state()).nodes.find(n=>n.id==='story-open').storyOrder;
+  await start('story-open');await move(last);
+  assert.match(await preview.textContent(),/移到成片 · 第 3 段/);
+  assert.notEqual((await box('story-quiet')).x,quietBefore.x);
+  await page.mouse.up();
+  assert.equal((await state()).nodes.find(n=>n.id==='story-open').storyOrder,2);
+  await page.keyboard.press('Control+z');
+  assert.equal((await state()).nodes.find(n=>n.id==='story-open').storyOrder,rootOrder);
+  await frame.locator('#fit').click();
+  const paperBefore=await box('story-long'),cut=()=>frame.locator('[data-edge=story-cut] .connector-line').getAttribute('d');
+  const cutBefore=await cut();
+  await node('story-long').dblclick({position:{x:32,y:22}});
+  await frame.locator('#body').fill('光落在纸上。\n'.repeat(12));
+  await frame.waitForFunction(height=>board.nodes.find(n=>n.id==='story-long').h>height+50,lookup('story-long').h);
+  assert((await box('story-long')).height>paperBefore.height);
+  assert.notEqual(await cut(),cutBefore);
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await state()).edges,initial.edges);
+  console.log('Mouse drag: root order, live gap, nesting, resizing, live edges, Escape, undo and redo verified');
+
+  const skeleton=()=>frame.evaluate(()=>{
+   const owner=document.querySelector('[data-story-owner=story-open]'),part=document.querySelector('[data-id=story-open]');
+   const path=owner.querySelector('.story-stem').getAttribute('d'),hub=owner.querySelector('.story-hub');
+   const [x,y]=path.match(/-?[\d.]+/g).map(Number);
+   assertGeometry(x,y,hub,part);
+   function assertGeometry(x,y,hub,part){
+    const left=parseFloat(part.style.left),bottom=parseFloat(part.style.top)+parseFloat(part.style.height);
+    if(Math.abs(x-left-18)>.01||Math.abs(y-bottom)>.01||+hub.getAttribute('cx')!==x||Math.abs(+hub.getAttribute('cy')-bottom-16)>.01)throw Error('The outlet moved away from the Part bottom');
+   }
+   return {path,hub:[+hub.getAttribute('cx'),+hub.getAttribute('cy')],branches:[...owner.querySelectorAll('[data-story-card]')].map(el=>el.dataset.storyCard)};
+  });
+  const first=await skeleton();
+  assert.deepEqual(first.branches,['story-quiet']);
+  for(const id of ['story-long','story-wide','story-tall']){
+   await frame.locator('#fit').click();
+   const owner=await point('story-open');
+   await start(id);await move(owner);
+   assert.match(await preview.textContent(),/收进 开场/);
+   await page.mouse.up();
+   await parent(id,'story-open');
+   const structure=await skeleton();
+   assert.equal(structure.path,first.path);
+   assert.deepEqual(structure.hub,first.hub);
+   assert(structure.branches.includes(id));
+  }
+  assert.equal((await skeleton()).branches.length,4);
+  const cards=(await state()).nodes.filter(n=>n.storyParent==='story-open').sort((a,b)=>a.y-b.y);
+  assert(cards.slice(1).every((n,i)=>n.y>cards[i].y+cards[i].h));
+  await frame.locator('#fit').click();
+  const atRight=await point('story-end',.98),beforeRootDrag=await skeleton();
+  await start('story-open');await move(atRight);
+  assert.match(await preview.textContent(),/移到成片 · 第 3 段/);
+  const moving=await skeleton();
+  assert.notDeepEqual(moving.hub,beforeRootDrag.hub);
+  assert.deepEqual(moving.branches,beforeRootDrag.branches);
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-spine.png'});
+  await page.mouse.up();
+  await frame.locator('#fit').click();
+  const into=await point('story-middle');
+  await start('story-open');await move(into);
+  assert.match(await preview.textContent(),/放入 进入房间/);
+  assert.deepEqual((await skeleton()).branches,beforeRootDrag.branches);
+  await page.mouse.up();
+  await parent('story-open','story-middle');
+  assert.deepEqual((await skeleton()).branches,beforeRootDrag.branches);
+  assert.deepEqual((await state()).edges,initial.edges);
+  console.log('One Part keeps its bottom outlet through text, horizontal and vertical images, live reorder and reparent');
+  await menu('新建灵感文件夹');
+  const name=frame.locator('#dialog input');
+  await name.fill('备用镜头');
+  await frame.getByRole('button',{name:'确定',exact:true}).click();
+  const folder=(await state()).nodes.find(n=>n.storyRole==='folder');
+  assert(folder);
+  // Drop a self-generated PNG through the same canvas route as an OS file drop.
+  await frame.evaluate(id=>{
+   const target=[...document.querySelectorAll('[data-story-role=folder]')].find(el=>el.dataset.id===id);
+   const rect=target.getBoundingClientRect(),image=document.createElement('canvas');
+   image.width=96;image.height=48;
+   const ink=image.getContext('2d');ink.fillStyle='#572b78';ink.fillRect(0,0,96,48);
+   const bytes=Uint8Array.from(atob(image.toDataURL().split(',')[1]),c=>c.charCodeAt(0));
+   const transfer=new DataTransfer();transfer.items.add(new File([bytes],'合成镜头.png',{type:'image/png'}));
+   target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:rect.left+40,clientY:rect.top+25}));
+  },folder.id);
+  await frame.waitForFunction(id=>board.nodes.some(n=>n.storyParent===id&&n.title==='合成镜头.png'),folder.id);
+  const inserted=(await state()).nodes.find(n=>n.storyParent===folder.id);
+  assert(inserted.images?.length||inserted.image);
+  await menu('打开剧本');
+  await frame.getByRole('button',{name:'新建',exact:true}).click();
+  await frame.getByRole('textbox',{name:'剧本名称'}).fill('窗边');
+  let draft=frame.getByRole('textbox',{name:'剧本正文'});
+  await draft.fill('场景一　窗边 · 内 · 日\n\n她翻过一张纸。\n小林：先听。');
+  await draft.press('End');
+  await frame.getByRole('button',{name:'台词缩进',exact:true}).click();
+  assert.match(await draft.inputValue(),/\n    小林：先听。$/);
+  assert(await node('story-open').isVisible());
+  const finished=await state();
+  assert(await frame.evaluate(()=>persist()));
+  const stored=await(await fetch(url+'/api/boards/story')).json();
+  assert.deepEqual(stored.edges,initial.edges);
+  assert.equal(stored.nodes.find(n=>n.id===inserted.id).storyParent,folder.id);
+  assert.deepEqual(stored.storyDrafts,finished.drafts);
+  await page.reload();
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='story'&&!pane(current()).state().loading);
+  frame=await activeFrame();
+  draft=frame.getByRole('textbox',{name:'剧本正文'});
+  await frame.waitForFunction(()=>board?.nodes.some(n=>n.id==='story-light')&&!loading);
+  await draft.waitFor();
+  assert.equal(await draft.inputValue(),finished.drafts[0].text);
+  await draft.press('End');await draft.press('Enter');await draft.press('End');
+  await draft.press('Backspace');
+  await draft.press('Backspace');
+  await page.keyboard.insertText('继续写。');
+  assert(await frame.evaluate(()=>persist()));
+  assert.match((await(await fetch(url+'/api/boards/story')).json()).storyDrafts[0].text,/继续写。$/);
+  await parent('story-light','story-middle');
+  console.log('Folder image, simultaneous script, durable save and continuing after reload verified');
+
+  await page.evaluate(()=>openBoard('legacy','right',{id:'legacy',name:'旧白板'}));
+  const old=await(await page.evaluateHandle(()=>frames.get(current('right').id))).asElement().contentFrame();
+  await old.waitForFunction(()=>boardId==='legacy'&&!loading&&window.whiteboardStory);
+  await old.locator('#nodes>.node[data-id=old-paper]').dblclick();
+  await old.locator('#title').fill('旧内容继续编辑');
+  assert(await old.evaluate(()=>persist()));
+  const legacy=await(await fetch(url+'/api/boards/legacy')).json();
+  assert.equal(legacy.nodes[1].title,'旧内容继续编辑');
+  assert.equal(legacy.nodes[1].w,260);
+  assert.equal(await currentParent('story-light'),'story-middle');
+  assert.deepEqual(errors,[]);
+  console.log('Existing note remains editable and saves without changing the other split pane');
+ }finally{
+  if(browser)await browser.close();
+  if(server.exitCode===null){server.kill();await new Promise(resolve=>server.once('exit',resolve))}
+  // Delete only this run's exact new directory beside the OS temp files.
+  const temp=await fs.realpath(os.tmpdir()),resolved=await fs.realpath(data);
+  assert.equal(path.dirname(resolved).toLowerCase(),temp.toLowerCase());
+  assert(path.basename(resolved).startsWith('wb-story-'));
+  await fs.rm(resolved,{recursive:true,force:true});
+ }
+}
+run().catch(error=>{console.error(error);process.exitCode=1});
