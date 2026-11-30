@@ -14,7 +14,7 @@ const fs=require('fs'),os=require('os'),path=require('path'),assert=require('ass
   await p.evaluate(()=>{openEditor('kept');$('body').focus();$('body').setSelectionRange(2,12,'backward');whiteboardAppearance.open()});
   if(process.env.PALETTES_CAPTURE_BASELINE){await photo('00-original-six');return}
   const ids=['flexoki-light','flexoki-dark','catppuccin-latte','catppuccin-frappe','catppuccin-macchiato','catppuccin-mocha','rose-pine','rose-pine-moon','rose-pine-dawn','nord-dark','nord-light'];
-  assert.equal(await p.locator('[data-preset]').count(),17);assert.deepEqual(await p.evaluate(()=>Object.keys(whiteboardAppearance.paletteSources)),ids);
+  assert.equal(await p.locator('[data-preset]').count(),18);assert.deepEqual(await p.evaluate(()=>Object.keys(whiteboardAppearance.paletteSources)),ids);
   const authored=await p.evaluate(()=>({nodes:clone(board.nodes),edges:clone(board.edges),history:clone(history),future:clone(future),view:clone(view())}));
   const luminance=hex=>hex.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
   if(process.env.PALETTES_FROM!=='continuity'){

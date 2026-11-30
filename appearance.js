@@ -58,6 +58,8 @@ SOFTWARE.
  // Base role values come from the named projects; see PALETTE_SOURCES.txt.
  const paletteSources={"flexoki-light":{"family":"Flexoki","variant":"纸墨浅色","tone":"light","url":"https://stephango.com/flexoki"},"flexoki-dark":{"family":"Flexoki","variant":"纸墨深色","tone":"dark","url":"https://stephango.com/flexoki"},"catppuccin-latte":{"family":"Catppuccin","variant":"Latte","tone":"light","url":"https://catppuccin.com/palette/"},"catppuccin-frappe":{"family":"Catppuccin","variant":"Frappé","tone":"dark","url":"https://catppuccin.com/palette/"},"catppuccin-macchiato":{"family":"Catppuccin","variant":"Macchiato","tone":"dark","url":"https://catppuccin.com/palette/"},"catppuccin-mocha":{"family":"Catppuccin","variant":"Mocha","tone":"dark","url":"https://catppuccin.com/palette/"},"rose-pine":{"family":"Rosé Pine","variant":"Rosé Pine","tone":"dark","url":"https://rosepinetheme.com/palette/"},"rose-pine-moon":{"family":"Rosé Pine","variant":"Moon","tone":"dark","url":"https://rosepinetheme.com/palette/"},"rose-pine-dawn":{"family":"Rosé Pine","variant":"Dawn","tone":"light","url":"https://rosepinetheme.com/palette/"},"nord-dark":{"family":"Nord","variant":"极夜","tone":"dark","url":"https://www.nordtheme.com/docs/colors-and-palettes"},"nord-light":{"family":"Nord","variant":"雪原","tone":"light","url":"https://www.nordtheme.com/docs/colors-and-palettes"}};
  const valid=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+ const originalNote='#fff0aa',defaultNote=preset=>preset==='archive-paper'?'#f8efdb':originalNote;
+ const followsNote=p=>p.noteCustom!==true&&(p.note===originalNote||p.note===defaultNote(p.preset));
  const bounded=(v,min,max,fallback)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Number(v))):fallback;
  function navigationPrefs(value){
   if(arguments.length===0)try{value=JSON.parse(localStorage.getItem(navigationKey)||'{}')}catch{}value=value&&typeof value==='object'?value:{};
@@ -66,7 +68,9 @@ SOFTWARE.
  function normalise(p={}){
   p=p&&typeof p==='object'?p:{};const custom={};
   for(const role of ['canvas','panel','accent'])if(valid(p.custom?.[role]))custom[role]=p.custom[role].toLowerCase();
-  return {preset:Object.hasOwn(palettes,p.preset)?p.preset:'resolve',custom,note:valid(p.note)?p.note.toLowerCase():'#fff0aa',
+  const preset=Object.hasOwn(palettes,p.preset)?p.preset:'resolve';
+  const note=valid(p.note)?p.note.toLowerCase():originalNote,noteCustom=p.noteCustom===true&&valid(p.note);
+  return {preset,custom,note:followsNote({preset,note,noteCustom})?defaultNote(preset):note,...(noteCustom?{noteCustom:true}:{}),
    pattern:['plain','dots','grid'].includes(p.pattern)?p.pattern:'plain',gridSize:bounded(p.gridSize??24,12,64,24),paperTypeface:Object.hasOwn(paperTypefaces,p.paperTypeface)?p.paperTypeface:'original',
    overviewMode:['smart','original'].includes(p.overviewMode)?p.overviewMode:'smart',overviewAt:Math.round(bounded(p.overviewAt??45,15,75,45)),overviewFont:Math.round(bounded(p.overviewFont??12,9,18,12))};
  }
@@ -325,7 +329,11 @@ SOFTWARE.
     const b=document.createElement('button');b.type='button';b.dataset.preset=id;b.setAttribute('aria-label',v.name);
     b.innerHTML='<span aria-hidden="true" style="background:'+v.canvas+';border-color:'+v.line+'"><i data-preset-note style="background:'+p.note+'"></i><i style="background:'+v.raised+'"></i><i style="background:'+v.accent+'"></i></span>';
     const name=document.createElement('strong');name.textContent=reference?.variant||v.name;const detail=document.createElement('small');detail.textContent=reference?.family||'原有配色';b.append(name,detail);
-    b.onclick=()=>{p.preset=id;p.custom={};update()};presets.append(b);
+    b.onclick=()=>{
+     if(followsNote(p))p.note=defaultNote(id);
+     else if(p.note===defaultNote(id))p.noteCustom=true;
+     p.preset=id;p.custom={};update();
+    };presets.append(b);
    }
   }
   function refreshSaved(){
@@ -389,7 +397,15 @@ SOFTWARE.
   for(const [id,name]of fields){
    const label=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input'),hex=document.createElement('input');caption.textContent=name;
    input.type='color';input.dataset.color=id;input.setAttribute('aria-label',name);hex.type='text';hex.dataset.hex=id;hex.maxLength=7;hex.spellcheck=false;hex.setAttribute('aria-label',name+'颜色值');
-   const change=value=>{if(id==='note')p.note=value;else p.custom[id]=value;update()};
+   const change=value=>{
+    if(id==='note'){
+     p.note=value;
+     // Only store a separate flag when the chosen color is a stock color.
+     if(value===originalNote||value===defaultNote(p.preset))p.noteCustom=true;
+     else delete p.noteCustom;
+    }else p.custom[id]=value;
+    update();
+   };
    input.oninput=()=>change(input.value);hex.onchange=()=>{if(!valid(hex.value)){hex.setAttribute('aria-invalid','true');message('颜色值请填写 # 和六位十六进制数字，例如 #335566。');return}hex.removeAttribute('aria-invalid');change(hex.value.toLowerCase())};
    hex.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();hex.dispatchEvent(new Event('change'))}};label.append(caption,input,hex);d.querySelector('.appearance-colors').append(label);
   }
@@ -398,7 +414,8 @@ SOFTWARE.
    if(!owns())return false;p=normalise(p);const saved=apply(p,save);presets.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===p.preset&&!Object.keys(p.custom).length)));
    const reference=paletteSources[p.preset];sourceLine.replaceChildren();
    if(reference){sourceLine.append(document.createTextNode('基于 '+reference.family+' 色板 · '));const link=document.createElement('a');link.href=reference.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看来源';sourceLine.append(link)}
-   sourceLine.hidden=!reference;for(const note of presets.querySelectorAll('[data-preset-note]'))note.style.background=p.note;
+   sourceLine.hidden=!reference;
+   for(const note of presets.querySelectorAll('[data-preset-note]'))note.style.background=followsNote(p)?defaultNote(note.closest('[data-preset]').dataset.preset):p.note;
    for(const input of d.querySelectorAll('[data-color]')){const id=input.dataset.color,value=id==='note'?p.note:p.custom[id]||palettes[p.preset][id];input.value=value;const hex=d.querySelector('[data-hex="'+id+'"]');if(document.activeElement!==hex||!hex.hasAttribute('aria-invalid')){hex.value=value;hex.removeAttribute('aria-invalid')}}
    d.querySelectorAll('[data-pattern]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pattern===p.pattern)));d.querySelector('#appearanceGrid').value=p.gridSize;d.querySelector('#appearanceGrid').disabled=p.pattern==='plain';
    d.querySelector('#appearancePaperTypeface').value=p.paperTypeface;

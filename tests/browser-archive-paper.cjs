@@ -79,13 +79,16 @@ async function run(){
   const closeCards={format:'creative-board',version:1,name:'选中工具验收',view:{x:8,y:36,z:.75},edges:[],nodes:[
    {id:'opening',type:'frame',storyRole:'part',storyOrder:0,title:'段落一',x:42,y:42,w:128,h:42},
    {id:'wide',type:'image',image:art,title:'窗台上的光',storyFit:true,sizeMode:'auto',x:38,y:150,w:340,h:160},
-   {id:'short',type:'note',title:'静',storyFit:true,sizeMode:'auto',x:146,y:338,w:72,h:75},
+   {id:'short',type:'note',title:'静',color:'#fff0aa',storyFit:true,sizeMode:'auto',x:146,y:338,w:72,h:75},
    {id:'next',type:'note',title:'顺着光线',sizeMode:'manual',x:268,y:420,w:130,h:85}
   ]};
   const savedCards=await fetch(base+'/api/boards/card-tools',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(closeCards)});
   assert.equal(savedCards.status,200);
   const cardContext=await browser.newContext({viewport:{width:320,height:740},reducedMotion:'reduce'});
-  await cardContext.addInitScript(()=>localStorage.setItem('creative-appearance-v1',JSON.stringify({preset:'archive-paper'})));
+  await cardContext.addInitScript(()=>{
+   if(localStorage.getItem('creative-appearance-v1')===null)
+    localStorage.setItem('creative-appearance-v1',JSON.stringify({preset:'archive-paper',note:'#fff0aa'}));
+  });
   const cardPage=await cardContext.newPage();
   cardPage.on('pageerror',error=>errors.push(error.message));
   await cardPage.goto(base+'/?board=card-tools');
@@ -172,6 +175,47 @@ async function run(){
   assert.deepEqual(await read(),connected);
   assert.deepEqual(await settledSize('short'),shortSize);
   console.log('Archive selection bar avoids nearby unlinked artwork; keyboard edit, link port, ownership, cancellation and undo verified');
+  const cardColor=id=>card(id).evaluate(el=>getComputedStyle(el).backgroundColor);
+  const previousColor=await cardColor('short');
+  assert.equal(previousColor,'rgb(255, 240, 170)','the existing author-supplied yellow stays exact under the archive preset');
+  const addInspiration=async title=>{
+   await cardFrame.locator('.story-tools summary').click();
+   await cardFrame.getByRole('button',{name:'新建灵感卡',exact:true}).click();
+   await cardFrame.locator('#nodes .node.active #title').fill(title);
+   await cardPage.keyboard.press('Escape');
+   return cardFrame.evaluate(value=>clone(board.nodes.find(n=>n.title===value)),title);
+  };
+  for(const width of [320,1360]){
+   await cardPage.setViewportSize({width,height:740});
+   await cardFrame.waitForFunction(width=>canvas.clientWidth===width,width);
+   const added=await addInspiration('潮 '+width);
+   if(process.env.ARCHIVE_DEFAULT_PROOF)await cardPage.screenshot({path:process.env.ARCHIVE_DEFAULT_PROOF+'-'+width+'.png'});
+   assert.equal(added.color,'#f8efdb','archive default paper should use a subdued warm color');
+   assert.equal(await cardColor(added.id),'rgb(248, 239, 219)');
+   assert.equal(await cardColor('short'),previousColor);
+   const contrast=await card(added.id).evaluate(el=>{
+    const surface=getComputedStyle(el).backgroundColor,ink=getComputedStyle(el.querySelector('[data-preview-id=title]')).color;
+    const luminance=color=>color.match(/\d+/g).slice(0,3).map(Number).map(value=>{
+     const channel=value/255;
+     return channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4;
+    }).reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i],0);
+    return (luminance(surface)+.05)/(luminance(ink)+.05);
+   });
+   assert(contrast>=4.5,'the pale paper keeps the actual title legible');
+  }
+  await cardPage.locator('#shellMore summary').click();
+  await cardPage.locator('#shellMore [data-command=settings]').click();
+  const settings=cardPage.locator('#appearanceDialog'),noteColor=settings.locator('[data-hex=note]');
+  assert.equal(await noteColor.inputValue(),'#f8efdb');
+  await noteColor.fill('#fff0aa');
+  await noteColor.press('Enter');
+  await settings.locator('[data-preset=resolve]').click();
+  await settings.locator('[data-preset=archive-paper]').click();
+  assert.equal(await noteColor.inputValue(),'#fff0aa','an explicitly chosen yellow remains personal');
+  await settings.locator('#appearanceDone').click();
+  const customized=await addInspiration('自选黄纸');
+  assert.equal(customized.color,'#fff0aa');
+  assert.equal(await cardColor('short'),previousColor);
   await cardContext.close();
   await theme('resolve');
   assert.equal(await authored(),before);
