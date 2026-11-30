@@ -230,14 +230,17 @@
   if(g.offer?.id!==id||g.drop.intent==='order'&&g.offer.orderIndex!==g.drop.index){
    const z=view().z,baseBox=g.base.boxes.get(id);
    const label='放入 '+(target.title||'未命名 Part');
-   const w=Math.min(box.w-8,Math.max(74,textWidth(label,'600 14px "Microsoft YaHei", sans-serif')+20));
-   const h=Math.min(30,Math.max(22,24/z));
+   const fontSize=Math.max(14,11/z);
+   const desiredWidth=textWidth(label,'600 '+fontSize+'px "Microsoft YaHei", sans-serif')+Math.max(16,12/z);
+   const w=Math.min(Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
+   const h=Math.max(22,24/z);
    const area={x:box.x+(box.w-w)/2,y:box.y+box.h+4,w,h};
    const left=Math.min(g.point.x,area.x)-8,right=Math.max(g.point.x,area.x+w)+8;
    const top=baseBox.y+Math.min(whiteboardStoryLayout.heading-4,baseBox.h-4);
    g.offer={id,orderIndex:g.drop.index,box:area,approach:{x:left,y:top,w:right-left,h:Math.max(0,area.y+h+8-top)}};
    nestSlot.dataset.storyTarget=id;
    nestSlot.textContent=label;
+   nestSlot.style.fontSize=fontSize+'px';
    setRect(nestSlot,area);
   }
   nestSlot.hidden=false;

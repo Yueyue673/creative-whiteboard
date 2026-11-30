@@ -174,6 +174,22 @@ async function run(){
   await page.keyboard.press('Control+z');
   assert.equal((await state()).nodes.find(n=>n.id==='story-open').storyOrder,rootOrder);
   await frame.locator('#fit').click();
+  // The action below the row must stay readable even in a zoomed-out overview.
+  for(let i=0;i<5;i++)await frame.locator('#minus').click();
+  assert((await frame.evaluate(()=>view().z))<.55);
+  const smallEnd=await point('story-end');
+  await start('story-light');
+  await move(smallEnd);
+  assert.match(await preview.textContent(),/插在/);
+  const smallOffer=frame.locator('.story-nest-slot:visible');
+  const smallArea=await smallOffer.boundingBox();
+  assert(smallArea.height>=23&&smallArea.width>=56);
+  await move({x:smallArea.x+smallArea.width/2,y:smallArea.y+smallArea.height/2});
+  assert.match(await preview.textContent(),/放入 结尾/);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await parent('story-light','story-middle');
+  await frame.locator('#fit').click();
   const paperBefore=await box('story-long'),cut=()=>frame.locator('[data-edge=story-cut] .connector-line').getAttribute('d');
   const cutBefore=await cut();
   await node('story-long').dblclick({position:{x:32,y:22}});
