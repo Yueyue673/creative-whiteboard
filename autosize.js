@@ -3,7 +3,7 @@
  'use strict';
  let scheduled=0,layoutVersion=0;
  const measured=new WeakMap();
- const automatic=n=>n?.type==='note'&&n.sizeMode==='auto';
+ const automatic=n=>n?.type==='note'&&n.sizeMode==='auto'&&!window.whiteboardStory?.auto(n);
  // Persist the readable Markdown geometry, independent of an open text field.
  // Only plain text notes use this projection; media retain their mounted load state.
  function readableHeight(n,el){
@@ -23,12 +23,12 @@
    const s=getComputedStyle(child);if(s.display==='none'||child.matches('#inlineMeta,.inline-toolbar'))continue;
    if(child.matches('textarea,input')&&!child.value.trim())continue;
    let h=child.offsetHeight;
-   if(child.matches('.single-image')){const image=child.querySelector('img');if(image?.naturalWidth)h=width*image.naturalHeight/image.naturalWidth;else h=160}
+   if(child.matches('.single-image')){const image=child.querySelector('img');if(image?.naturalWidth){h=width*image.naturalHeight/image.naturalWidth;if(window.whiteboardStory?.auto(n))h=Math.min(420,h)}else h=160}
    if(child.matches('video'))h=child.videoWidth?width*child.videoHeight/child.videoWidth:190;
    if(child.matches('.inline-document'))h=400;
    height+=h+parseFloat(s.marginTop||0)+parseFloat(s.marginBottom||0);
   }
- return Math.ceil(Math.max(120,Math.min(1200,height)));
+ return Math.ceil(Math.max(window.whiteboardStory?.auto(n)?52:120,Math.min(1200,height)));
  }
  function contentHeight(n,el){
   const area=el?.querySelector('.edit-scroll');if(!area||el.closest('#immersiveSurface')||!el.isConnected||area.clientWidth<1||!area.getClientRects().length)return null;

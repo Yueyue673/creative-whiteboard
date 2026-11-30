@@ -67,7 +67,7 @@
   const ownerId = boardId, id = uid(), first = items[0] || {};
   const signature=JSON.stringify([ownerId,target?._importDestination || null,items.map(item=>[item.id || '',item.name || item.title || '',item.type || item.mime || '',item.size || 0,item.lastModified || 0]),position?{x:position.x,y:position.y}:null]);
   for(const previous of [...placements.values()])if(previous.failed&&previous.signature===signature)previous.remove();
-  const point = {x:Number.isFinite(position?.x) ? position.x : center().x, y:Number.isFinite(position?.y) ? position.y : center().y, _insertion:id};
+  const point = {x:Number.isFinite(position?.x) ? position.x : center().x, y:Number.isFinite(position?.y) ? position.y : center().y, _insertion:id, ...(position?._storyTarget?{_storyTarget:position._storyTarget}:{})};
   const dimensions=items.map(item=>{
    const nodes=item.bundle?.nodes;
    if(nodes?.length)return {w:Math.max(...nodes.map(n=>n.x+n.w))-Math.min(...nodes.map(n=>n.x)),h:Math.max(...nodes.map(n=>n.y+n.h))-Math.min(...nodes.map(n=>n.y))};
@@ -330,7 +330,7 @@
   if(!board||boardId!==batch.owner||loading||blocked)throw Error('原白板已改变，这批内容尚未放入。');
   const items=batch.entries.filter(bundle=>bundle.nodes?.length),built=[],edges=[];
   if(!items.length)return;
-  for(const bundle of items){const ids=new Map(bundle.nodes.map(n=>[n.id,uid()]));bundle.nodes=bundle.nodes.map(n=>({...n,id:ids.get(n.id)}));for(const e of bundle.edges||[]){e.id=uid();e.from=ids.get(e.from);e.to=ids.get(e.to)}
+  for(const bundle of items){const ids=new Map(bundle.nodes.map(n=>[n.id,uid()]));bundle.nodes=bundle.nodes.map(n=>({...n,id:ids.get(n.id)}));window.whiteboardStory?.transferOwnership(bundle.nodes,ids);for(const e of bundle.edges||[]){e.id=uid();e.from=ids.get(e.from);e.to=ids.get(e.to)}
    for(const n of bundle.nodes)if(window.whiteboardSizing?.automatic(n)){if(bundle.freshText)n.w=Math.min(n.w,Math.max(180,(batch.viewport.width-32)/batch.viewport.z));
     // A lone file keeps the original asynchronous sizing/copy boundary.
     if(batch.fileCount===1)continue;
@@ -380,7 +380,7 @@
    event.stopPropagation();if(button.disabled||!remaining.length)return;
    if(!valid()){preview.fail('原白板、账号或内容库位置已有变化，请回到原位置后重新选择文件。');return}
    if(document.hidden||!preview.visible()||!button.isConnected)return;
-   finishRetryClick(event,button);button.disabled=true;const retry=remaining.slice(),at={x:preview.point.x,y:preview.point.y,[retryFilePlacement]:valid};preview.remove();updateFeedback();
+   finishRetryClick(event,button);button.disabled=true;const retry=remaining.slice(),at={x:preview.point.x,y:preview.point.y,_storyTarget:preview.point._storyTarget,[retryFilePlacement]:valid};preview.remove();updateFeedback();
    // The original import path reports any new failure on its own placement.
    void importFiles(retry,at).catch(()=>{});
   };
