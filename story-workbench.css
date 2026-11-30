@@ -28,4 +28,14 @@
 .story-ownership-lines .story-hub{fill:#78ada1}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
 .story-drop-status{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);padding:4px 10px;font-size:13px;pointer-events:none;z-index:12;white-space:nowrap}
-@media(max-width:500px){.story-tools{top:4px;left:4px}}
+#storyScripts{display:flex;flex:0 0 clamp(215px,39%,440px);flex-direction:column;min-width:0;
+ background:var(--ui-panel,#faf9f3);border-left:1px solid var(--ui-line,#ccc);padding:10px;gap:8px}
+#storyScripts[hidden],#storyScripts [hidden]{display:none}
+.story-script-heading,.story-script-picker,.story-script-title{display:flex;align-items:center;gap:6px}
+.story-script-heading{justify-content:space-between}
+.story-script-picker select,.story-script-title input{flex:1;min-width:0}
+.story-script-editor{display:flex;flex:1;min-height:0;flex-direction:column;gap:8px}
+#storyScriptBody{flex:1;min-height:0;resize:none;tab-size:4;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.7;
+ font:14px/1.7 Consolas,"Microsoft YaHei",monospace;color:var(--ui-text,#32342f);background:var(--ui-field,#fffdf7);padding:12px}
+#storyScripts button{white-space:nowrap;padding:4px 7px}
+@media(max-width:500px){#storyScripts{flex-basis:min(57%,250px);padding:5px;gap:5px}#storyScripts button{padding:4px}.story-tools{top:4px;left:4px}}

@@ -1,0 +1,129 @@
+(() => {
+ 'use strict';
+
+ const panel=document.createElement('aside');
+ panel.id='storyScripts';
+ panel.hidden=true;
+ panel.setAttribute('aria-label','剧本');
+ panel.innerHTML='<div class="story-script-heading"><strong>剧本</strong><button type="button" id="storyScriptClose">关闭</button></div>'+
+  '<div class="story-script-picker"><select id="storyScriptPick" aria-label="打开剧本"></select><button type="button" id="storyScriptNew">新建</button></div>'+
+  '<div class="story-script-editor" hidden><div class="story-script-title"><input id="storyScriptTitle" maxlength="120" aria-label="剧本名称">'+
+  '<button type="button" id="storyScriptIndent" title="缩进当前行，或按 Ctrl+M">台词缩进</button></div>'+
+  '<textarea id="storyScriptBody" aria-label="剧本正文" maxlength="250000" spellcheck="false" placeholder="场景 1　窗边 · 内 · 日&#10;&#10;她翻过一张纸。"></textarea></div>';
+ document.querySelector('main').append(panel);
+ const pick=$('storyScriptPick'),title=$('storyScriptTitle'),body=$('storyScriptBody'),create=$('storyScriptNew'),indent=$('storyScriptIndent');
+ const editor=panel.querySelector('.story-script-editor');
+ let owner='';
+ const writable=()=>board&&boardId===owner&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
+ const drafts=()=>Array.isArray(board?.storyDrafts)?board.storyDrafts:[];
+ const draft=()=>drafts().find(item=>item.id===pick.value);
+ const titleOf=item=>item.title||'未命名剧本';
+
+ function updateAvailability(){
+  const edit=!!writable();
+  title.readOnly=body.readOnly=!edit;
+  create.disabled=!edit||drafts().length>=30;
+  indent.disabled=!edit;
+ }
+ function showDraft(){
+  const item=draft();
+  editor.hidden=!item;
+  title.value=item?.title||'';
+  body.value=item?.text||'';
+  updateAvailability();
+ }
+ function sync(){
+  if(!board||panel.hidden)return;
+  owner=boardId;
+  const items=drafts();
+  pick.replaceChildren(...items.map(item=>new Option(titleOf(item),item.id)));
+  if(!items.length)pick.add(new Option('还没有剧本',''));
+  pick.value=items.some(item=>item.id===board.storyActiveDraft)?board.storyActiveDraft:items[0]?.id||'';
+  showDraft();
+ }
+ function preference(save){
+  try{
+   const key='creative-story-script-open:'+boardId;
+   if(save!==undefined)sessionStorage.setItem(key,save?'1':'0');
+   return sessionStorage.getItem(key)==='1';
+  }catch{return false}
+ }
+ function open(){
+  if(!board||loading)return;
+  panel.hidden=false;
+  preference(true);
+  sync();
+  if(editor.hidden)create.focus();else body.focus();
+ }
+ function close(){
+  preference(false);
+  panel.hidden=true;
+  canvas.focus({preventScroll:true});
+ }
+ function newDraft(){
+  if(!writable()||drafts().length>=30)return;
+  const item={id:uid(),title:'新剧本',text:''};
+  board.storyDrafts=[...drafts(),item];
+  board.storyActiveDraft=item.id;
+  sync();
+  change();
+  title.focus();
+  title.select();
+ }
+ create.onclick=newDraft;
+ $('storyScriptClose').onclick=close;
+ pick.onchange=()=>{
+  if(writable()){board.storyActiveDraft=pick.value;change()}
+  showDraft();
+ };
+ title.oninput=()=>{
+  const item=draft();
+  if(!writable()||!item)return;
+  item.title=title.value;
+  pick.selectedOptions[0].textContent=titleOf(item);
+  change();
+ };
+ body.oninput=()=>{
+  const item=draft();
+  if(!writable()||!item)return;
+  item.text=body.value;
+  change();
+ };
+ function indentLine(){
+  if(!writable()||!draft())return;
+  const start=body.selectionStart,line=body.value.lastIndexOf('\n',start-1)+1;
+  body.focus();
+  body.setSelectionRange(line,line);
+  document.execCommand('insertText',false,'    ');
+  body.setSelectionRange(start+4,start+4);
+ }
+ indent.onclick=indentLine;
+ body.onkeydown=event=>{
+  if(event.isComposing||!writable())return;
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='m'){event.preventDefault();indentLine();return}
+  if(event.key!=='Enter'||event.ctrlKey||event.metaKey)return;
+  const before=body.value.slice(0,body.selectionStart),prefix=before.slice(before.lastIndexOf('\n')+1).match(/^ +/)?.[0];
+  if(!prefix)return;
+  event.preventDefault();
+  document.execCommand('insertText',false,'\n'+prefix);
+ };
+ window.addEventListener('creative-board-loading',()=>{
+  if(loading){title.readOnly=body.readOnly=true;create.disabled=indent.disabled=true;return}
+  if(boardId!==owner){panel.hidden=!preference();sync()}
+  else updateAvailability();
+ });
+ new MutationObserver(updateAvailability).observe($('status'),{childList:true,subtree:true,characterData:true});
+ whiteboardStory.action('打开剧本',open);
+
+ // Draft input uses the editor's own undo. Moving canvas cards must not roll
+ // back later typing in this adjacent editor.
+ function keepDrafts(snapshot){
+  if(!snapshot||!board)return;
+  if(board.storyDrafts)snapshot.storyDrafts=board.storyDrafts;
+  if(board.storyActiveDraft)snapshot.storyActiveDraft=board.storyActiveDraft;
+ }
+ const undoCanvas=undo,redoCanvas=redo;
+ undo=function(){if(!gesture)keepDrafts(history.at(-1));undoCanvas()};
+ redo=function(){if(!gesture)keepDrafts(future.at(-1));redoCanvas()};
+ if(board&&preference()){panel.hidden=false;sync()}
+})();
