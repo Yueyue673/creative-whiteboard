@@ -304,5 +304,6 @@
   "tests/browser-library-folder-shelf.cjs",
   "tests/browser-library-bulk-history.cjs",
   "tests/library-history-ack.cjs",
-  "tests/browser-story-workbench.cjs"
+  "tests/browser-story-workbench.cjs",
+  "tests/browser-archive-paper.cjs"
 ]
