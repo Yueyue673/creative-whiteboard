@@ -319,6 +319,78 @@ async function run(){
   assert.equal(await currentParent('story-light'),'story-middle');
   assert.deepEqual(errors,[]);
   console.log('Existing note remains editable and saves without changing the other split pane');
+
+  // Exercise one continuous pointer gesture across three siblings, including
+  // a narrow pane in which the third Part is only partly on screen.
+  const triplePart=(id,title,storyOrder,storyParent)=>({id,type:'frame',storyRole:'part',title,storyOrder,storyParent,x:0,y:0,w:112,h:42});
+  const tripleCard=(id,storyParent,w)=>({id,type:'note',title:id,storyParent,x:0,y:0,w,h:100,body:'给定内容',sizeMode:'manual'});
+  const longTitle='窗边的第二次回望与开场的光线和脚步声再次呼应';
+  for(const width of [1280,320]){
+   const id='three-'+width;
+   const original=[
+    triplePart('sequence-root','连续编排',0),
+    triplePart('scene-a','开门',0,'sequence-root'),triplePart('scene-b','过道',1,'sequence-root'),
+    triplePart('scene-c',longTitle,2,'sequence-root'),
+    tripleCard('从开门开始','scene-a',80),tripleCard('窗边素材','scene-c',174)
+   ];
+   const edges=[{id:'cut-between-siblings',from:'从开门开始',to:'窗边素材',label:'前后照应'}];
+   await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:width===320?117:140,y:150,z:width===320?.62:1}});
+   const peerPage=await browser.newPage({viewport:{width,height:690},reducedMotion:'reduce'});
+   const peerErrors=[];
+   peerPage.on('pageerror',error=>peerErrors.push(error.message));
+   const startBoard=await peerPage.goto(url+'/?board='+id);
+   assert(startBoard.ok());
+   await peerPage.waitForFunction(value=>pane(current())?.state()?.boardId===value&&!pane(current()).state().loading,id);
+   const peerFrame=await(await peerPage.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+   const peerCanvas=await peerFrame.locator('#canvas').boundingBox();
+   const titleRect=scene=>peerFrame.locator('[data-id="'+scene+'"]').boundingBox();
+   const [a,b,c]=await Promise.all(['scene-a','scene-b','scene-c'].map(titleRect));
+   const feedback=peerFrame.locator('.story-drop-status');
+   const cue=peerFrame.locator('.story-nest-slot:visible');
+   const edgePath=peerFrame.locator('[data-edge=cut-between-siblings] .connector-line');
+   const pathBefore=await edgePath.getAttribute('d');
+   const readSiblings=()=>peerFrame.evaluate(()=>board.nodes.filter(n=>n.storyParent==='sequence-root')
+    .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id));
+   await peerPage.mouse.move(a.x+a.width*.28,a.y+a.height*.27);
+   await peerPage.mouse.down();
+   const rowY=b.y+b.height*.35;
+   const sweep=(x,y=rowY)=>peerPage.mouse.move(x,y,{steps:12});
+   await sweep(b.x+b.width*.24);
+   assert.match(await feedback.textContent(),/插在「过道」前/);
+   await sweep(b.x+b.width*.8);
+   assert.match(await feedback.textContent(),/插在「过道」后/);
+   assert.notEqual(await edgePath.getAttribute('d'),pathBefore);
+   await sweep((b.x+b.width+c.x)/2);
+   assert.equal(await feedback.textContent(),'插在「'+longTitle+'」前');
+   const cOnScreen=Math.min(c.x+c.width*.83,peerCanvas.x+peerCanvas.width-4);
+   assert(cOnScreen>c.x&&cOnScreen<c.x+c.width);
+   await sweep(cOnScreen);
+   const offer=await cue.boundingBox();
+   assert(offer&&offer.x>=peerCanvas.x&&offer.x+offer.width<=peerCanvas.x+peerCanvas.width,'the named nest target must remain inside the canvas');
+   const feedbackRect=await feedback.boundingBox();
+   assert(feedbackRect.x>=peerCanvas.x&&feedbackRect.x+feedbackRect.width<=peerCanvas.x+peerCanvas.width);
+   assert.equal(await cue.getAttribute('data-story-target'),'scene-c');
+   assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0);
+   assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
+   if(width===320){
+    assert(c.x+c.width/2>peerCanvas.x+peerCanvas.width,'the target center is intentionally outside the pane');
+    await sweep(offer.x+offer.width/2,offer.y+offer.height/2);
+    assert.match(await feedback.textContent(),new RegExp('放入 '+longTitle));
+    if(process.env.STORY_PROOF)await peerPage.screenshot({path:process.env.STORY_PROOF+'-narrow-drop.png'});
+    await peerPage.mouse.up();
+    assert.equal(await peerFrame.evaluate(()=>board.nodes.find(n=>n.id==='scene-a').storyParent),'scene-c');
+   }else{
+    assert.equal(await feedback.textContent(),'插在「'+longTitle+'」后');
+    await peerPage.mouse.up();
+    assert.deepEqual(await readSiblings(),['scene-b','scene-c','scene-a']);
+   }
+   await peerPage.keyboard.press('Control+z');
+   assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
+   assert.deepEqual(await peerFrame.evaluate(()=>clone(board.edges)),edges);
+   assert.deepEqual(peerErrors,[]);
+   await peerPage.close();
+  }
+  console.log('Three siblings: continuous insertion cues, narrow edge placement, and undo verified');
  }finally{
   if(browser)await browser.close();
   if(server.exitCode===null){server.kill();await new Promise(resolve=>server.once('exit',resolve))}

@@ -201,14 +201,21 @@
    const children=base.children.get(offer.id)||[];
    return {parentId:offer.id,index:children.filter(isPart).length,intent:'nest',targetId:offer.id};
   }
-  // Keep the marked destination in reach as the pointer leaves the row.
-  if(offer&&contains(offer.approach,point)&&g.drop?.intent==='order')return g.drop;
-
+  if(offer&&g.drop?.intent==='order'){
+   // Give a direct move from the heading to the named cue priority. A
+   // horizontal move across neighboring headings can still change the slot.
+   const z=view().z,{entry,box}=offer,dy=point.y-entry.y;
+   const progress=Math.min(1,dy/(box.y+box.h/2-entry.y));
+   const aimX=entry.x+(box.x+box.w/2-entry.x)*progress;
+   if(dy>2/z&&point.y<=box.y+box.h&&Math.abs(point.x-aimX)<10/z)return g.drop;
+  }
   const target=[...base.boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
    .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
   const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
+  const overHeading=target&&point.y<target[1].y+whiteboardStoryLayout.heading;
+  if(overHeading&&offer?.id===targetId)offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
-  if(targetId===originalParent&&point.y>=target[1].y+whiteboardStoryLayout.heading)parentId=originalParent;
+  if(targetId===originalParent&&!overHeading)parentId=originalParent;
   const peers=(parentId?base.children.get(parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
   const previous=g.drop?.intent==='order'&&g.drop.parentId===parentId?g.drop.index:-1;
   const index=peers.findIndex((peer,i)=>{
@@ -216,9 +223,11 @@
    return point.x<midpoint+(previous<0?0:i<previous?-slop:slop);
   });
   const position=index<0?peers.length:index;
-  const neighbor=peers[position]||peers.at(-1);
-  const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(index<0?'后':'前'):'放在此处';
-  return {parentId,index:position,intent:'order',targetId,placement};
+  const hovered=overHeading?peers.findIndex(peer=>peer.id===targetId):-1;
+  const afterHovered=hovered>=0&&position===hovered+1;
+  const neighbor=afterHovered?peers[hovered]:peers[position]||peers.at(-1);
+  const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
+  return {parentId,index:position,intent:'order',targetId:overHeading?targetId:null,placement};
  }
  function showNestSlot(g,preview){
   const id=g.drop?.targetId,target=g.base.byId.get(id),box=preview.boxes.get(id);
@@ -228,16 +237,16 @@
    return;
   }
   if(g.offer?.id!==id||g.drop.intent==='order'&&g.offer.orderIndex!==g.drop.index){
-   const z=view().z,baseBox=g.base.boxes.get(id);
+   const {x:panX,z}=view();
    const label='放入 '+(target.title||'未命名 Part');
    const fontSize=Math.max(14,11/z);
    const desiredWidth=textWidth(label,'600 '+fontSize+'px "Microsoft YaHei", sans-serif')+Math.max(16,12/z);
-   const w=Math.min(Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
+   const margin=Math.min(6,canvas.clientWidth/4),leftEdge=(margin-panX)/z,rightEdge=(canvas.clientWidth-margin-panX)/z;
+   const w=Math.min(rightEdge-leftEdge,Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
    const h=Math.max(22,24/z);
-   const area={x:box.x+(box.w-w)/2,y:box.y+box.h+4,w,h};
-   const left=Math.min(g.point.x,area.x)-8,right=Math.max(g.point.x,area.x+w)+8;
-   const top=baseBox.y+Math.min(whiteboardStoryLayout.heading-4,baseBox.h-4);
-   g.offer={id,orderIndex:g.drop.index,box:area,approach:{x:left,y:top,w:right-left,h:Math.max(0,area.y+h+8-top)}};
+   const idealX=box.x+(box.w-w)/2;
+   const area={x:Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y:box.y+box.h+4,w,h};
+   g.offer={id,orderIndex:g.drop.index,box:area,entry:{...g.point}};
    nestSlot.dataset.storyTarget=id;
    nestSlot.textContent=label;
    nestSlot.style.fontSize=fontSize+'px';
