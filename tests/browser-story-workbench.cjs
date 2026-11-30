@@ -325,8 +325,9 @@ async function run(){
   const triplePart=(id,title,storyOrder,storyParent)=>({id,type:'frame',storyRole:'part',title,storyOrder,storyParent,x:0,y:0,w:112,h:42});
   const tripleCard=(id,storyParent,w)=>({id,type:'note',title:id,storyParent,x:0,y:0,w,h:100,body:'给定内容',sizeMode:'manual'});
   const longTitle='窗边的第二次回望与开场的光线和脚步声再次呼应';
-  for(const width of [1280,320]){
+  for(const width of [1360,420,320]){
    const id='three-'+width;
+   const narrow=width<=420,split=width===420;
    const original=[
     triplePart('sequence-root','连续编排',0),
     triplePart('scene-a','开门',0,'sequence-root'),triplePart('scene-b','过道',1,'sequence-root'),
@@ -334,14 +335,19 @@ async function run(){
     tripleCard('从开门开始','scene-a',80),tripleCard('窗边素材','scene-c',174)
    ];
    const edges=[{id:'cut-between-siblings',from:'从开门开始',to:'窗边素材',label:'前后照应'}];
-   await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:width===320?117:140,y:150,z:width===320?.62:1}});
-   const peerPage=await browser.newPage({viewport:{width,height:690},reducedMotion:'reduce'});
+   await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:narrow?width-203:140,y:150,z:narrow?.62:1}});
+   const peerPage=await browser.newPage({viewport:{width:split?width*2:width,height:690},reducedMotion:'reduce'});
    const peerErrors=[];
    peerPage.on('pageerror',error=>peerErrors.push(error.message));
    const startBoard=await peerPage.goto(url+'/?board='+id);
    assert(startBoard.ok());
    await peerPage.waitForFunction(value=>pane(current())?.state()?.boardId===value&&!pane(current()).state().loading,id);
    const peerFrame=await(await peerPage.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+   if(split){
+    await peerPage.locator('#splitToggle').click();
+    await peerFrame.waitForFunction(width=>canvas.clientWidth===width,width);
+    assert(await peerPage.locator('.right-empty').isVisible());
+   }
    const peerCanvas=await peerFrame.locator('#canvas').boundingBox();
    const titleRect=scene=>peerFrame.locator('[data-id="'+scene+'"]').boundingBox();
    const [a,b,c]=await Promise.all(['scene-a','scene-b','scene-c'].map(titleRect));
@@ -353,6 +359,7 @@ async function run(){
     .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id));
    await peerPage.mouse.move(a.x+a.width*.28,a.y+a.height*.27);
    await peerPage.mouse.down();
+   if(split)assert(await peerFrame.evaluate(()=>gesture?.type==='story'&&gesture.node.id==='scene-a'));
    const rowY=b.y+b.height*.35;
    const sweep=(x,y=rowY)=>peerPage.mouse.move(x,y,{steps:12});
    await sweep(b.x+b.width*.24);
@@ -360,6 +367,37 @@ async function run(){
    await sweep(b.x+b.width*.8);
    assert.match(await feedback.textContent(),/插在「过道」后/);
    assert.notEqual(await edgePath.getAttribute('d'),pathBefore);
+   if(!narrow){
+    // Count calls in the real page script without stubbing the layout or renderer.
+    const profiler=await peerPage.context().newCDPSession(peerPage);
+    await profiler.send('Profiler.enable');
+    await profiler.send('Profiler.startPreciseCoverage',{callCount:true,detailed:false});
+    try{
+     await profiler.send('Profiler.takePreciseCoverage');
+     const tracker=peerFrame.locator('[data-story-owner=scene-a] .story-stem');
+     const settled=await titleRect('scene-b');
+     const movingEdges=new Set(),movingStems=new Set();
+     for(let i=1;i<=12;i++){
+      await peerPage.mouse.move(b.x+b.width*.8+i/2,rowY+i/5);
+      assert.match(await feedback.textContent(),/插在「过道」后/);
+      movingEdges.add(await edgePath.getAttribute('d'));
+      movingStems.add(await tracker.getAttribute('d'));
+     }
+     assert.deepEqual(await titleRect('scene-b'),settled);
+     assert.equal(movingEdges.size,12);
+     assert.equal(movingStems.size,12);
+     const {result}=await profiler.send('Profiler.takePreciseCoverage');
+     const calls=(file,name)=>result.filter(script=>script.url.endsWith('/'+file))
+      .flatMap(script=>script.functions).filter(fn=>fn.functionName===name)
+      .reduce((total,fn)=>total+fn.ranges[0].count,0);
+     assert.equal(calls('story-workbench.js','updateDrag'),12);
+     assert.equal(calls('story-layout.js','layout'),0,'pointer motion within one insertion slot must reuse its layout');
+     console.log('12 in-slot pointer moves: 0 full Part layouts, 12 distinct edge and stem positions');
+    }finally{
+     await profiler.send('Profiler.stopPreciseCoverage');
+     await profiler.detach();
+    }
+   }
    await sweep((b.x+b.width+c.x)/2);
    assert.equal(await feedback.textContent(),'插在「'+longTitle+'」前');
    const cOnScreen=Math.min(c.x+c.width*.83,peerCanvas.x+peerCanvas.width-4);
@@ -372,8 +410,8 @@ async function run(){
    assert.equal(await cue.getAttribute('data-story-target'),'scene-c');
    assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0);
    assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
-   if(width===320){
-    assert(c.x+c.width/2>peerCanvas.x+peerCanvas.width,'the target center is intentionally outside the pane');
+   if(narrow){
+    if(!split)assert(c.x+c.width/2>peerCanvas.x+peerCanvas.width,'the target center is intentionally outside the pane');
     await sweep(offer.x+offer.width/2,offer.y+offer.height/2);
     assert.match(await feedback.textContent(),new RegExp('放入 '+longTitle));
     if(process.env.STORY_PROOF)await peerPage.screenshot({path:process.env.STORY_PROOF+'-narrow-drop.png'});
@@ -390,7 +428,7 @@ async function run(){
    assert.deepEqual(peerErrors,[]);
    await peerPage.close();
   }
-  console.log('Three siblings: continuous insertion cues, narrow edge placement, and undo verified');
+  console.log('Three siblings: continuous insertion cues and undo verified at 1360, in a 420-wide split pane, and at 320 pixels');
  }finally{
   if(browser)await browser.close();
   if(server.exitCode===null){server.kill();await new Promise(resolve=>server.once('exit',resolve))}

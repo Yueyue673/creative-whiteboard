@@ -139,7 +139,7 @@
  const beforeDraw=drawNodes;
  drawNodes=function(){
   if(!anyStory()){if(ownershipLines.firstChild)ownershipLines.replaceChildren();return beforeDraw()}
-  const result=gesture?.type==='story'?currentLayout():reflow();
+  const result=gesture?.type==='story'?(gesture.preview||gesture.base):reflow();
   beforeDraw();
   storyCardAppearance(result);
   if(projection)paintProjection(projection,gesture?.ids);else showOwnership(result);
@@ -154,9 +154,11 @@
  // reads the same projected boxes as the cards, so endpoints never lag behind.
  const boundsBeforeStory=connectorBounds;
  connectorBounds=function(n){return projection?.get(n.id)||boundsBeforeStory(n)};
- function paintProjection(boxes,dragging){
+ function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
-   const id=el.dataset.id,box=boxes.get(id);
+   const id=el.dataset.id;
+   if(movingOnly&&!dragging.has(id))continue;
+   const box=boxes.get(id);
    if(box)setRect(el,box);
    el.classList.toggle('story-dragged',!!dragging?.has(id));
   }
@@ -284,17 +286,24 @@
   g.point=point;
   const folder=role(g.node)==='folder';
   const part=isPart(g.node);
+  const previous=g.drop;
   g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
-  const preview=g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base;
-  const boxes=new Map(preview.boxes);
+  const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index;
+  if(placementChanged){
+   g.preview=g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base;
+   projection=new Map(g.preview.boxes);
+  }
+  // Pointer motion within one slot only moves the dragged group. A new slot
+  // is what changes the other Parts, their numbering and the insertion frame.
+  const {preview}=g;
+  const boxes=projection;
   const landing=preview.boxes.get(g.node.id);
   for(const id of g.ids){
    const original=g.original.get(id);
    boxes.set(id,{...original,x:original.x+dx,y:original.y+dy});
   }
-  projection=boxes;
-  paintProjection(boxes,g.ids);
-  storyCardAppearance(preview);
+  paintProjection(boxes,g.ids,!placementChanged);
+  if(placementChanged)storyCardAppearance(preview);
   showOwnership(g.base,boxes);
   const parent=g.base.byId.get(g.drop?.parentId);
   const order=preview.numbers.get(g.node.id);
