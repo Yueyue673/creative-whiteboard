@@ -13,6 +13,11 @@
  marker.className='story-drop-slot';
  marker.hidden=true;
  world.append(marker);
+ const nestSlot=document.createElement('div');
+ nestSlot.className='story-nest-slot';
+ nestSlot.hidden=true;
+ nestSlot.setAttribute('aria-hidden','true');
+ world.append(nestSlot);
  const dropStatus=document.createElement('div');
  dropStatus.className='story-drop-status';
  dropStatus.hidden=true;
@@ -164,7 +169,8 @@
   for(const el of host.children)el.classList.toggle('story-drop-target',el.dataset.id===targetId);
  }
  function clearDrop(){
-  dropStatus.hidden=marker.hidden=true;
+  dropStatus.hidden=marker.hidden=nestSlot.hidden=true;
+  marker.classList.remove('story-insertion');
   for(const el of host.children)el.classList.remove('story-drop-target','story-dragged');
  }
 
@@ -188,23 +194,66 @@
   return null;
  }
 
- function slot(g,point){
-  const {base,node}=g,part=isPart(node);
+ function partDrop(g,point){
+  const {base}=g,offer=g.offer;
+  const slop=Math.min(10,4/view().z);
+  if(offer&&contains(offer.box,point,g.drop?.intent==='nest'?slop:0)){
+   const children=base.children.get(offer.id)||[];
+   return {parentId:offer.id,index:children.filter(isPart).length,intent:'nest',targetId:offer.id};
+  }
+  // Keep the marked destination in reach as the pointer leaves the row.
+  if(offer&&contains(offer.approach,point)&&g.drop?.intent==='order')return g.drop;
+
+  const target=[...base.boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
+   .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
+  const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
+  let parentId=targetId?base.parents.get(targetId)||null:null;
+  if(targetId===originalParent&&point.y>=target[1].y+whiteboardStoryLayout.heading)parentId=originalParent;
+  const peers=(parentId?base.children.get(parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
+  const previous=g.drop?.intent==='order'&&g.drop.parentId===parentId?g.drop.index:-1;
+  const index=peers.findIndex((peer,i)=>{
+   const box=base.boxes.get(peer.id),midpoint=box.x+box.w/2;
+   return point.x<midpoint+(previous<0?0:i<previous?-slop:slop);
+  });
+  const position=index<0?peers.length:index;
+  const neighbor=peers[position]||peers.at(-1);
+  const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(index<0?'后':'前'):'放在此处';
+  return {parentId,index:position,intent:'order',targetId,placement};
+ }
+ function showNestSlot(g,preview){
+  const id=g.drop?.targetId,target=g.base.byId.get(id),box=preview.boxes.get(id);
+  if(!isPart(g.node)||!target||!box||!admissible(g,target)){
+   g.offer=null;
+   nestSlot.hidden=true;
+   return;
+  }
+  if(g.offer?.id!==id||g.drop.intent==='order'&&g.offer.orderIndex!==g.drop.index){
+   const z=view().z,baseBox=g.base.boxes.get(id);
+   const label='放入 '+(target.title||'未命名 Part');
+   const w=Math.min(box.w-8,Math.max(74,textWidth(label,'600 14px "Microsoft YaHei", sans-serif')+20));
+   const h=Math.min(30,Math.max(22,24/z));
+   const area={x:box.x+(box.w-w)/2,y:box.y+box.h+4,w,h};
+   const left=Math.min(g.point.x,area.x)-8,right=Math.max(g.point.x,area.x+w)+8;
+   const top=baseBox.y+Math.min(whiteboardStoryLayout.heading-4,baseBox.h-4);
+   g.offer={id,orderIndex:g.drop.index,box:area,approach:{x:left,y:top,w:right-left,h:Math.max(0,area.y+h+8-top)}};
+   nestSlot.dataset.storyTarget=id;
+   nestSlot.textContent=label;
+   setRect(nestSlot,area);
+  }
+  nestSlot.hidden=false;
+  nestSlot.classList.toggle('is-active',g.drop.intent==='nest');
+ }
+
+ function cardDrop(g,point){
+  const {base}=g;
   const candidates=[...base.boxes].filter(([id,box])=>role(base.byId.get(id))&&admissible(g,base.byId.get(id))&&
     contains(box,point, g.drop?.parentId===id?4:0));
   candidates.sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h);
-  const target=candidates[0];
-  let parentId=target?.[0]||(!part?stackTarget(g,point):null);
-  if(part&&target){
-   const [id,box]=target,margin=g.drop?.parentId===id?-4:4;
-   const edge=Math.min(20,box.w*.15)+margin,inside=point.x>=box.x+edge&&point.x<=box.x+box.w-edge;
-   if(!inside)parentId=base.parents.get(id)||null;
-  }
-  const peers=(parentId?base.children.get(parentId)||[]:part?base.roots:[])
-   .filter(peer=>!g.ids.has(peer.id)&&isPart(peer)===part);
+  const parentId=candidates[0]?.[0]||stackTarget(g,point);
+  const peers=(base.children.get(parentId)||[]).filter(peer=>!g.ids.has(peer.id)&&!isPart(peer));
   const index=peers.findIndex(peer=>{
    const box=base.boxes.get(peer.id);
-   return part?point.x<box.x+box.w/2:point.y<box.y+box.h/2;
+   return point.y<box.y+box.h/2;
   });
   return {parentId,index:index<0?peers.length:index};
  }
@@ -222,7 +271,8 @@
   g.changed=true;
   g.point=point;
   const folder=role(g.node)==='folder';
-  g.drop=folder?null:slot(g,point);
+  const part=isPart(g.node);
+  g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
   const preview=g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base;
   const boxes=new Map(preview.boxes);
   const landing=preview.boxes.get(g.node.id);
@@ -237,8 +287,12 @@
   const parent=g.base.byId.get(g.drop?.parentId);
   const order=preview.numbers.get(g.node.id);
   const reorder=parent?.id===g.base.parents.get(g.node.id);
-  setDrop(parent?(isPart(g.node)?'放入 '+parent.title+' · '+order:(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title)):
-   isPart(g.node)?'移到成片 · 第 '+order+' 段':folder?'移动文件夹':'自由摆放',folder||!g.drop?.parentId&&!isPart(g.node)?null:landing,parent?.id);
+  const inserting=g.drop?.intent==='order';
+  marker.classList.toggle('story-insertion',inserting);
+  const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
+   '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
+  setDrop(message,parent||part?landing:null,inserting?null:parent?.id);
+  showNestSlot(g,preview);
   drawEdges();
  }
 

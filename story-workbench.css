@@ -28,6 +28,12 @@
 .story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-dasharray:3 3}
 .story-ownership-lines .story-hub{fill:#78ada1}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
+.story-drop-slot.story-insertion::before{content:"";position:absolute;inset:-4px auto -4px -6px;width:3px;border-radius:2px;background:var(--archive-guide,#417a70)}
+.story-nest-slot{position:absolute;z-index:37;box-sizing:border-box;align-content:center;padding:0 5px;overflow:hidden;text-overflow:ellipsis;text-align:center;
+ border:1px solid var(--archive-guide,#417a70);border-radius:5px;background:var(--ui-panel,#fbfaf6);
+ color:var(--ui-text,#262d2f);font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none}
+.story-nest-slot[hidden]{display:none}
+.story-nest-slot.is-active{background:var(--archive-guide,#417a70);color:#fff}
 .story-drop-status{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);padding:4px 10px;font-size:13px;pointer-events:none;z-index:12;white-space:nowrap}
 #storyScripts{display:flex;flex:0 0 clamp(215px,39%,440px);flex-direction:column;min-width:0;
  background:var(--ui-panel,#faf9f3);border-left:1px solid var(--ui-line,#ccc);padding:10px;gap:8px}

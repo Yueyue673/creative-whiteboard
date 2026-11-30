@@ -56,6 +56,15 @@ async function run(){
   };
   const move=async point=>page.mouse.move(point.x,point.y,{steps:12});
   const preview=frame.locator('.story-drop-status');
+  const chooseNest=async(id,header)=>{
+   await move(header);
+   assert.match(await preview.textContent(),/插在|放在此处/);
+   const offer=frame.locator('.story-nest-slot[data-story-target="'+id+'"]');
+   await offer.waitFor({state:'visible'});
+   const area=await offer.boundingBox();
+   await move({x:area.x+area.width/2,y:area.y+area.height/2});
+   assert.equal(await offer.evaluate(el=>el.classList.contains('is-active')),true);
+  };
   await menu('放入创作样例');
   await frame.waitForFunction(()=>board.nodes.some(n=>n.id==='story-quiet'&&n.w<110)&&[...document.querySelectorAll('.story-auto img')].every(img=>img.naturalWidth));
   await frame.locator('#fit').click();
@@ -70,6 +79,27 @@ async function run(){
   assert(imageStats.some(im=>im.source>2)&&imageStats.some(im=>im.source<.6));
   assert(imageStats.every(im=>im.fit==='contain'&&Number.isFinite(im.view)));
   if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-sample.png'});
+  // Drag genuinely across the other scene's header, well away from its edge.
+  const sibling=await point('story-door',.76),siblingOriginal=await box('story-door');
+  await start('story-light');
+  await move(sibling);
+  assert.match(await preview.textContent(),/插在「门外的声音」后/);
+  assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0);
+  const neighbor=await box('story-door'),nestHint=await frame.locator('.story-nest-slot:visible').boundingBox();
+  assert(neighbor.x<siblingOriginal.x,'the neighbor makes room before release');
+  assert(nestHint.x>=neighbor.x&&nestHint.x+nestHint.width<=neighbor.x+neighbor.width,'the nest cue follows its own Part');
+  assert.deepEqual(await state(),initial);
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-sibling.png'});
+  for(const x of [-4,4,-3,3]){
+   await move({x:sibling.x+x,y:sibling.y+2});
+   assert.match(await preview.textContent(),/插在「门外的声音」后/);
+  }
+  await page.mouse.up();
+  await parent('story-light','story-middle');
+  assert.equal((await state()).nodes.find(n=>n.id==='story-light').storyOrder,1);
+  assert.deepEqual((await state()).edges,initial.edges);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await state()).nodes,initial.nodes);
   const pathBefore=await link(),doorBefore=await box('story-open'),outside=await point('story-open',.1,15),other=await box('story-spare');
   await start('story-light');
   await move(outside);
@@ -91,13 +121,14 @@ async function run(){
   assert.deepEqual((await state()).edges,initial.edges);
   await frame.locator('#fit').click();
   const end=await point('story-end');
-  await start('story-light');await move(end);
+  await start('story-light');await chooseNest('story-end',end);
   assert.match(await preview.textContent(),/放入 结尾/);
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-nest.png'});
   await page.mouse.up();
   await parent('story-light','story-end');
   await frame.locator('#fit').click();
   const middle=await point('story-middle');
-  await start('story-light');await move(middle);
+  await start('story-light');await chooseNest('story-middle',middle);
   assert.match(await preview.textContent(),/放入 进入房间/);
   await page.mouse.up();
   await parent('story-light','story-middle');
@@ -176,7 +207,7 @@ async function run(){
   await page.mouse.up();
   await frame.locator('#fit').click();
   const into=await point('story-middle');
-  await start('story-open');await move(into);
+  await start('story-open');await chooseNest('story-middle',into);
   assert.match(await preview.textContent(),/放入 进入房间/);
   assert.deepEqual((await skeleton()).branches,beforeRootDrag.branches);
   await page.mouse.up();

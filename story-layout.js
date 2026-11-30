@@ -124,5 +124,5 @@
   return groups;
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,maximumDepth};
+ window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,heading,maximumDepth};
 })();
