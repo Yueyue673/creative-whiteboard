@@ -68,6 +68,101 @@ async function run(){
   assert.equal(await frame.getByRole('textbox',{name:'剧本名称',exact:true}).isVisible(),false);
   assert(await frame.locator('#storyScriptBody').evaluate(el=>el===document.activeElement));
   await frame.getByRole('button',{name:'关闭',exact:true}).click();
+  const art=await page.evaluate(()=>{
+   const sample=document.createElement('canvas');
+   sample.width=500;sample.height=160;
+   const ink=sample.getContext('2d');
+   ink.fillStyle='#829b93';ink.fillRect(0,0,500,160);
+   ink.fillStyle='#f7efd4';ink.fillRect(36,28,150,98);
+   return sample.toDataURL('image/png');
+  });
+  const closeCards={format:'creative-board',version:1,name:'选中工具验收',view:{x:8,y:36,z:.75},edges:[],nodes:[
+   {id:'opening',type:'frame',storyRole:'part',storyOrder:0,title:'段落一',x:42,y:42,w:128,h:42},
+   {id:'wide',type:'image',image:art,title:'窗台上的光',storyFit:true,sizeMode:'auto',x:38,y:150,w:340,h:160},
+   {id:'short',type:'note',title:'静',storyFit:true,sizeMode:'auto',x:146,y:338,w:72,h:75},
+   {id:'next',type:'note',title:'顺着光线',sizeMode:'manual',x:268,y:420,w:130,h:85}
+  ]};
+  const savedCards=await fetch(base+'/api/boards/card-tools',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(closeCards)});
+  assert.equal(savedCards.status,200);
+  const cardContext=await browser.newContext({viewport:{width:320,height:740},reducedMotion:'reduce'});
+  await cardContext.addInitScript(()=>localStorage.setItem('creative-appearance-v1',JSON.stringify({preset:'archive-paper'})));
+  const cardPage=await cardContext.newPage();
+  cardPage.on('pageerror',error=>errors.push(error.message));
+  await cardPage.goto(base+'/?board=card-tools');
+  await cardPage.waitForFunction(()=>pane(current())?.state()?.boardId==='card-tools'&&!pane(current()).state().loading);
+  const cardFrame=await(await cardPage.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  await cardFrame.waitForFunction(()=>document.documentElement.dataset.appearance==='archive-paper'&&
+   document.querySelector('[data-id=wide] img')?.naturalWidth===500&&document.querySelector('[data-id=short].story-auto'));
+  const card=id=>cardFrame.locator('#nodes>[data-id="'+id+'"]');
+  await card('short').click();
+  const box=await card('short').boundingBox(),image=await card('wide').boundingBox();
+  const tools=card('short').locator('.block-actions'),bar=await tools.boundingBox();
+  const viewport=await cardFrame.locator('#canvas').boundingBox();
+  const overlaps=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
+  assert(!overlaps(box,image),'the two synthetic cards have enough space to stand apart');
+  assert(box.y-image.y-image.height<bar.height,'the chosen spacing is smaller than the action bar');
+  assert(!overlaps(bar,image),'the small card action bar must leave the nearby unlinked wide image readable: '+JSON.stringify({bar,image,box}));
+  assert(!overlaps(bar,box));
+  assert(Math.max(bar.y-box.y-box.height,box.y-bar.y-bar.height,0)<100,'the actions stay near the selected card');
+  assert(bar.x>=viewport.x&&bar.x+bar.width<=viewport.x+viewport.width);
+  if(process.env.ARCHIVE_SELECTION_PROOF)await cardPage.screenshot({path:process.env.ARCHIVE_SELECTION_PROOF});
+  await card('wide').click();
+  assert(!overlaps(await card('wide').locator('.block-actions').boundingBox(),box));
+  await card('short').click();
+  await tools.getByRole('button',{name:'展开编辑',exact:true}).focus();
+  await cardPage.keyboard.press('Enter');
+  const editor=cardFrame.locator('#dialog');
+  await editor.locator('#title').waitFor();
+  await editor.locator('#title').fill('静下来');
+  await cardPage.keyboard.press('Escape');
+  assert.equal(await editor.isVisible(),false);
+  await cardPage.keyboard.press('Control+z');
+  assert.equal(await cardFrame.evaluate(()=>board.nodes.find(n=>n.id==='short').title),'静');
+  await card('short').click();
+  const center=async locator=>{
+   const rect=await locator.boundingBox();
+   assert(rect);
+   return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+  };
+  const port=card('short').locator('[data-port=right]');
+  assert(await port.evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+  }));
+  const start=await center(port),destination=await center(card('next'));
+  await cardPage.mouse.move(start.x,start.y);
+  await cardPage.mouse.down();
+  await cardPage.mouse.move(destination.x,destination.y,{steps:12});
+  await cardPage.mouse.up();
+  await cardFrame.waitForFunction(()=>board.edges.some(e=>e.from==='short'&&e.to==='next'));
+  const read=()=>cardFrame.evaluate(()=>({
+   // Fitting after leaving the editor can update derived dimensions.
+   nodes:clone(board.nodes).map(n=>{
+    if(!n.storyFit)return n;
+    const {w,h,...content}=n;
+    return content;
+   }),edges:clone(board.edges),history:history.length
+  }));
+  const connected=await read();
+  const intoPart=async()=>{
+   const source=await center(card('short')),part=await center(card('opening').locator('h3'));
+   await cardPage.mouse.move(source.x,source.y);
+   await cardPage.mouse.down();
+   await cardPage.mouse.move(part.x,part.y,{steps:12});
+   assert.match(await cardFrame.locator('.story-drop-status').textContent(),/收进 段落一/);
+  };
+  await intoPart();
+  await cardPage.keyboard.press('Escape');
+  await cardPage.mouse.up();
+  assert.deepEqual(await read(),connected);
+  await intoPart();
+  await cardPage.mouse.up();
+  assert.equal(await cardFrame.evaluate(()=>board.nodes.find(n=>n.id==='short').storyParent),'opening');
+  assert.deepEqual((await read()).edges,connected.edges);
+  await cardPage.keyboard.press('Control+z');
+  assert.deepEqual(await read(),connected);
+  console.log('Archive selection bar avoids nearby unlinked artwork; keyboard edit, link port, ownership, cancellation and undo verified');
+  await cardContext.close();
   await theme('resolve');
   assert.equal(await authored(),before);
   assert.deepEqual(errors,[]);

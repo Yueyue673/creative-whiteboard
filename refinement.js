@@ -234,7 +234,11 @@
   const obstacles=[$('canvasTools'),dock,textTools.open?textTools.querySelector('.text-size-popup'):null].map(el=>el?.getBoundingClientRect()).filter(r=>r?.width&&r.height);
   const shared=placeSelectionTools(bounds,obstacles);if(shared)obstacles.push(shared);
   const editedTable=$('nodes').querySelector(':scope>.node.table>.inner.live-layout')?.parentElement;
-  const neighbours=editedTable?[...$('nodes').children].filter(el=>el!==editedTable&&!el.classList.contains('frame')).map(el=>el.getBoundingClientRect()).filter(r=>r.right>bounds.left&&r.left<bounds.right&&r.bottom>bounds.top&&r.top<bounds.bottom):[];
+  const storyIds=new Set(elements.length&&window.whiteboardStory?board.nodes.filter(whiteboardStory.auto).map(n=>n.id):[]);
+  const storyCards=new Set(elements.filter(el=>storyIds.has(el.dataset.id)&&!el.classList.contains('story-dragged')));
+  const visibleCards=editedTable||storyCards.size?[...$('nodes').children].filter(el=>!el.classList.contains('frame'))
+   .map(el=>({el,rect:el.getBoundingClientRect()})).filter(({rect:r})=>r.right>bounds.left&&r.left<bounds.right&&r.bottom>bounds.top&&r.top<bounds.bottom):[];
+  const neighbours=editedTable?visibleCards.filter(card=>card.el!==editedTable).map(card=>card.rect):[];
   for(const el of elements){const group=el.querySelector('.group-actions');if(group)group.style.maxWidth=Math.max(1,bounds.width-12)+'px'}
   // A card's actions must leave its connections and their other end readable.
   const connectionObstacles=new Map(),peerBounds=new Map(),actionIds=new Set(elements.filter(el=>!el.querySelector(':scope>.inner.live-layout')&&el.querySelector(':scope>.block-actions:not(.group-actions)')).map(el=>el.dataset.id));
@@ -256,10 +260,22 @@
    let x=left,y=top;
    if(visible){const mx=Math.min(6,Math.max(0,(bounds.width-width)/2)),my=Math.min(6,Math.max(0,(bounds.height-height)/2)),clamp=p=>({x:Math.max(bounds.left+mx,Math.min(p.x,bounds.right-width-mx)),y:Math.max(bounds.top+my,Math.min(p.y,bounds.bottom-height-my))}),overlap=(p,b,gap=0)=>p.x<b.right+gap&&p.x+width>b.left-gap&&p.y<b.bottom+gap&&p.y+height>b.top-gap;
     const links=connectionObstacles.get(el.dataset.id)||[],naming=group&&actions.classList.contains('group-naming'),baseAvoid=[...obstacles,...links,...(el===editedTable?neighbours:[]),...(group&&!naming?[r]:[])],start=clamp({x,y}),preferred=naming?[start]:[start,clamp({x:left,y:below?r.top-height-7+z:r.bottom+7-z})];
+    const storyCard=storyCards.has(el);
+    if(storyCard){
+     // Keep the artwork next to a compact card readable, including cards without a link.
+     const near=visibleCards.filter(({el:peer,rect})=>peer!==el&&
+      rect.left<r.right+width+12&&rect.right>r.left-width-12&&rect.top<r.bottom+height+16&&rect.bottom>r.top-height-16);
+     const ports=[...el.querySelectorAll(':scope>.port')].map(port=>port.getBoundingClientRect());
+     baseAvoid.push(r,...near.map(card=>card.rect),...ports);
+    }
     // Generate alternatives near the preferred positions; still validate every reserved action.
+    const distanceToCard=p=>Math.max(0,r.left-p.x-width,p.x-r.right)**2+Math.max(0,r.top-p.y-height,p.y-r.bottom)**2;
     const nearby=placedActions.filter(b=>preferred.some(p=>overlap(p,b,5.8))),freePositions=avoid=>{
      const choices=[...preferred];for(const b of avoid)choices.push(...[{x:b.left-width-6,y:start.y},{x:b.right+6,y:start.y},{x:start.x,y:b.top-height-6},{x:start.x,y:b.bottom+6}].map(clamp));
-     const free=choices.filter(p=>!avoid.some(b=>overlap(p,b,5.8))&&!placedActions.some(b=>overlap(p,b,5.8)));free.sort((a,b)=>Number(!group&&overlap(a,r))-Number(!group&&overlap(b,r))||(a.x-left)**2+(a.y-top)**2-(b.x-left)**2-(b.y-top)**2);return free;
+     const free=choices.filter(p=>!avoid.some(b=>overlap(p,b,5.8))&&!placedActions.some(b=>overlap(p,b,5.8)));
+     free.sort((a,b)=>Number(!group&&overlap(a,r))-Number(!group&&overlap(b,r))||
+      (storyCard?distanceToCard(a)-distanceToCard(b):0)||(a.x-left)**2+(a.y-top)**2-(b.x-left)**2-(b.y-top)**2);
+     return free;
     };
     const free=freePositions([...baseAvoid,...nearby]);
     ({x,y}=free[0]||start);
