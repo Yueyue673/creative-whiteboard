@@ -425,6 +425,58 @@ async function run(){
    await peerPage.keyboard.press('Control+z');
    assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
    assert.deepEqual(await peerFrame.evaluate(()=>clone(board.edges)),edges);
+   if(!narrow){
+    const bottom=peerCanvas.y+peerCanvas.height;
+    const dock=await peerFrame.locator('#creationDock').boundingBox();
+    assert(dock);
+    for(const position of ['top','dock','bottom']){
+     const desired={top:peerCanvas.y+6,dock:dock.y-c.height-8,bottom:bottom-c.height-9}[position];
+     const delta=desired-(await titleRect('scene-c')).y;
+     const steps=Math.ceil(Math.abs(delta)/300);
+     const gripY=delta>0?peerCanvas.y+80:bottom-80;
+     for(let i=0;i<steps;i++){
+      await peerPage.mouse.move(peerCanvas.x+15,gripY);
+      await peerPage.mouse.down({button:'right'});
+      await sweep(peerCanvas.x+15,gripY+delta/steps);
+      await peerPage.mouse.up({button:'right'});
+     }
+     const source=await titleRect('scene-a'),target=await titleRect('scene-c');
+     assert(Math.abs(target.y-desired)<2,'the actual pan brings the title to the viewport edge');
+     await peerPage.mouse.move(source.x+source.width*.28,source.y+source.height*.35);
+     await peerPage.mouse.down();
+     await sweep(target.x+target.width*.2,target.y+target.height*.35);
+     assert.equal(await feedback.textContent(),'插在「'+longTitle+'」前');
+     const offer=await cue.boundingBox();
+     assert(offer&&offer.y>=peerCanvas.y&&offer.y+offer.height<=bottom,
+      'the nest target must be fully visible with the Part at the '+position);
+     const anchor=await titleRect('scene-c');
+     assert(position==='top'?offer.y>anchor.y+anchor.height:offer.y+offer.height<anchor.y);
+     const notice=await feedback.boundingBox();
+     assert(position==='top'?notice.y>anchor.y+anchor.height:notice.y+notice.height<offer.y,
+      'the feedback must leave the active edge and Part unobstructed');
+     const horizontallyOverDock=offer.x<dock.x+dock.width&&offer.x+offer.width>dock.x;
+     if(position==='dock'){
+      const normalCueTop=anchor.y+anchor.height+4;
+      assert(horizontallyOverDock&&normalCueTop<dock.y+dock.height&&normalCueTop+offer.height>dock.y&&normalCueTop+offer.height<bottom,
+       'the usual cue fits the canvas but would overlap the toolbar');
+     }
+     assert(!horizontallyOverDock||offer.y+offer.height<=dock.y||offer.y>=dock.y+dock.height,
+      'the creation toolbar cannot cover the nest target');
+     await sweep(offer.x+offer.width/2,offer.y+offer.height/2);
+     assert.match(await feedback.textContent(),new RegExp('放入 '+longTitle));
+     if(process.env.STORY_PROOF)await peerPage.screenshot({path:process.env.STORY_PROOF+'-'+position+'-edge.png'});
+     if(position==='bottom'){
+      await peerPage.mouse.up();
+      assert.equal(await peerFrame.evaluate(()=>board.nodes.find(n=>n.id==='scene-a').storyParent),'scene-c');
+      await peerPage.keyboard.press('Control+z');
+     }else{
+      await peerPage.keyboard.press('Escape');
+      await peerPage.mouse.up();
+     }
+     assert.deepEqual(await readSiblings(),['scene-a','scene-b','scene-c']);
+    }
+    console.log('Canvas edges and creation toolbar: reachable nest target, cancellation and undo verified');
+   }
    assert.deepEqual(peerErrors,[]);
    await peerPage.close();
   }

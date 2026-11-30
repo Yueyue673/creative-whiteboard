@@ -163,9 +163,15 @@
    el.classList.toggle('story-dragged',!!dragging?.has(id));
   }
  }
- function setDrop(message,box,targetId){
-  if(dropStatus.textContent!==message)dropStatus.textContent=message;
+ function setDrop(message,box,targetId,placementChanged=false){
+  const messageChanged=dropStatus.textContent!==message;
+  if(messageChanged)dropStatus.textContent=message;
   dropStatus.hidden=false;
+  if(!box)dropStatus.classList.remove('story-drop-status-above');
+  else if(placementChanged||messageChanged){
+   const {y,z}=view(),bottom=y+(box.y+box.h)*z,feedbackTop=canvas.clientHeight-62-dropStatus.offsetHeight;
+   dropStatus.classList.toggle('story-drop-status-above',bottom+4>feedbackTop);
+  }
   marker.hidden=!box;
   if(box)setRect(marker,box);
   for(const el of host.children)el.classList.toggle('story-drop-target',el.dataset.id===targetId);
@@ -206,10 +212,10 @@
   if(offer&&g.drop?.intent==='order'){
    // Give a direct move from the heading to the named cue priority. A
    // horizontal move across neighboring headings can still change the slot.
-   const z=view().z,{entry,box}=offer,dy=point.y-entry.y;
-   const progress=Math.min(1,dy/(box.y+box.h/2-entry.y));
-   const aimX=entry.x+(box.x+box.w/2-entry.x)*progress;
-   if(dy>2/z&&point.y<=box.y+box.h&&Math.abs(point.x-aimX)<10/z)return g.drop;
+   const z=view().z,{entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
+   const progress=dy/travel;
+   const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
+   if(Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z)return g.drop;
   }
   const target=[...base.boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
    .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
@@ -231,6 +237,24 @@
   const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
   return {parentId,index:position,intent:'order',targetId:overHeading?targetId:null,placement};
  }
+ function nestCueY(box,x,w,h){
+  const {x:panX,y:panY,z}=view(),rect=canvas.getBoundingClientRect();
+  const left=rect.left+panX+x*z,right=left+w*z,top=rect.top+panY;
+  const blockers=[$('creationDock'),$('canvasTools'),tools,dropStatus].map(el=>el.getBoundingClientRect())
+   .filter(r=>r.height&&r.left<right&&r.right>left);
+  const toWorld=y=>(y-top)/z;
+  const start=toWorld(rect.top+4),end=toWorld(rect.bottom-4),gap=4/z;
+  const fits=y=>y>=start&&y+h<=end&&blockers.every(r=>y+h+gap<=toWorld(r.top)||y>=toWorld(r.bottom)+gap);
+  const below=box.y+box.h+gap,above=box.y-h-gap;
+  if(fits(below))return below;
+  if(fits(above))return above;
+  const headingEnd=box.y+Math.min(box.h,whiteboardStoryLayout.heading);
+  // A large Part may span most of a short pane. Keep its heading available
+  // for insertion and choose the nearest clear band beside it.
+  return [headingEnd+gap,start,end-h,...blockers.flatMap(r=>[toWorld(r.top)-h-gap,toWorld(r.bottom)+gap])]
+   .filter(y=>(y+h+gap<=box.y||y>=headingEnd+gap)&&fits(y))
+   .sort((a,b)=>Math.abs(a-headingEnd)-Math.abs(b-headingEnd))[0];
+ }
  function showNestSlot(g,preview){
   const id=g.drop?.targetId,target=g.base.byId.get(id),box=preview.boxes.get(id);
   if(!isPart(g.node)||!target||!box||!admissible(g,target)){
@@ -247,7 +271,13 @@
    const w=Math.min(rightEdge-leftEdge,Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
    const h=Math.max(22,24/z);
    const idealX=box.x+(box.w-w)/2;
-   const area={x:Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y:box.y+box.h+4,w,h};
+   const x=Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y=nestCueY(box,x,w,h);
+   if(y===undefined){
+    g.offer=null;
+    nestSlot.hidden=true;
+    return;
+   }
+   const area={x,y,w,h};
    g.offer={id,orderIndex:g.drop.index,box:area,entry:{...g.point}};
    nestSlot.dataset.storyTarget=id;
    nestSlot.textContent=label;
@@ -312,7 +342,7 @@
   marker.classList.toggle('story-insertion',inserting);
   const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
    '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
-  setDrop(message,parent||part?landing:null,inserting?null:parent?.id);
+  setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);
   showNestSlot(g,preview);
   drawEdges();
  }

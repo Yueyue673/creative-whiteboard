@@ -37,6 +37,7 @@
 .story-nest-slot.is-active{background:var(--archive-guide,#417a70);color:#fff}
 .story-drop-status{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);width:max-content;
  padding:4px 10px;font-size:13px;pointer-events:none;z-index:12;overflow-wrap:anywhere;text-align:center}
+.story-drop-status-above{top:max(62px,calc(62px * var(--interface-scale,1)));bottom:auto}
 #storyScripts{display:flex;flex:0 0 clamp(215px,39%,440px);flex-direction:column;min-width:0;
  background:var(--ui-panel,#faf9f3);border-left:1px solid var(--ui-line,#ccc);padding:10px;gap:8px}
 #storyScripts[hidden],#storyScripts [hidden]{display:none}
