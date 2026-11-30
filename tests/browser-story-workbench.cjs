@@ -154,6 +154,15 @@ async function run(){
    assert(structure.branches.includes(id));
   }
   assert.equal((await skeleton()).branches.length,4);
+  await frame.locator('#fit').click();
+  const cardAtTop=await point('story-tall',.4,8);
+  await start('story-quiet');await move(cardAtTop);
+  assert.match(await preview.textContent(),/在 开场 内调整顺序/);
+  assert.deepEqual((await skeleton()).hub,first.hub);
+  await page.mouse.up();
+  await parent('story-quiet','story-open');
+  assert.equal((await state()).nodes.find(n=>n.id==='story-quiet').storyOrder,0);
+  assert.deepEqual((await skeleton()).hub,first.hub);
   const cards=(await state()).nodes.filter(n=>n.storyParent==='story-open').sort((a,b)=>a.y-b.y);
   assert(cards.slice(1).every((n,i)=>n.y>cards[i].y+cards[i].h));
   await frame.locator('#fit').click();

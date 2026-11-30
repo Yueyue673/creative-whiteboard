@@ -175,12 +175,26 @@
   const subtreeDepth=Math.max(...[...g.ids].map(id=>g.base.numbers.get(id)?.split('.').length||0))-g.base.numbers.get(g.node.id).split('.').length+1;
   return depth+subtreeDepth<=maximumDepth;
  }
+ function stackTarget(g,point){
+  for(const [id,children] of g.base.children){
+   if(!isPart(g.base.byId.get(id)))continue;
+   const boxes=children.filter(child=>child.type!=='frame').map(child=>g.base.boxes.get(child.id));
+   if(!boxes.length)continue;
+   const first=boxes[0],last=boxes.at(-1),extra=g.drop?.parentId===id?5:0;
+   const right=boxes.reduce((edge,box)=>Math.max(edge,box.x+box.w),first.x);
+   const area={x:first.x-16,y:first.y-14,w:right-first.x+28,h:last.y+last.h-first.y+28};
+   if(contains(area,point,extra))return id;
+  }
+  return null;
+ }
+
  function slot(g,point){
   const {base,node}=g,part=isPart(node);
   const candidates=[...base.boxes].filter(([id,box])=>role(base.byId.get(id))&&admissible(g,base.byId.get(id))&&
     contains(box,point, g.drop?.parentId===id?4:0));
   candidates.sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h);
-  let target=candidates[0],parentId=target?.[0]||null;
+  const target=candidates[0];
+  let parentId=target?.[0]||(!part?stackTarget(g,point):null);
   if(part&&target){
    const [id,box]=target,margin=g.drop?.parentId===id?-4:4;
    const edge=Math.min(20,box.w*.15)+margin,inside=point.x>=box.x+edge&&point.x<=box.x+box.w-edge;
@@ -222,7 +236,8 @@
   showOwnership(g.base,boxes);
   const parent=g.base.byId.get(g.drop?.parentId);
   const order=preview.numbers.get(g.node.id);
-  setDrop(parent?(isPart(g.node)?'放入 '+parent.title+' · '+order:'收进 '+parent.title):
+  const reorder=parent?.id===g.base.parents.get(g.node.id);
+  setDrop(parent?(isPart(g.node)?'放入 '+parent.title+' · '+order:(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title)):
    isPart(g.node)?'移到成片 · 第 '+order+' 段':folder?'移动文件夹':'自由摆放',folder||!g.drop?.parentId&&!isPart(g.node)?null:landing,parent?.id);
   drawEdges();
  }

@@ -20,6 +20,7 @@
 #nodes>.node.story-auto .edit-scroll>.cell-images img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain}
 #nodes>.node.story-dragged{cursor:grabbing;z-index:calc(12 + var(--story-depth,0));opacity:.87;pointer-events:none}
 #nodes>.node:not(.frame).story-dragged{z-index:30}
+#nodes>.node.story-dragged>.block-actions,#nodes>.node.story-dragged>.port{display:none}
 #nodes>.node.story-drop-target{outline:2px solid #417a70;outline-offset:2px}
 .story-ownership-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .story-ownership-lines path{fill:none;stroke:#689b90;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}

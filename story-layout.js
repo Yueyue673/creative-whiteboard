@@ -126,4 +126,3 @@
 
  window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,maximumDepth};
 })();
-
