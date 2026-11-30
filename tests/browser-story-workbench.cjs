@@ -536,6 +536,66 @@ async function run(){
    await peerPage.close();
   }
   console.log('Three siblings: continuous insertion cues and undo verified at 1360, in a 420-wide split pane, and at 320 pixels');
+
+  const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+  for(const width of [320,1360]){
+   const id='free-inspiration-'+width;
+   const occupied={id:'occupied',type:'note',title:'正在写的卡',body:'原有记录',sizeMode:'manual',x:width/2-145,y:218,w:280,h:182};
+   const reference={id:'free-reference',type:'note',title:'先放在这里',sizeMode:'manual',x:width/2-75,y:86,w:142,h:67};
+   const edges=[{id:'existing-relationship',from:'free-reference',to:'occupied',label:'已写好的联系'}];
+   await fixture(id,{...empty,nodes:[occupied,reference],edges,view:{x:0,y:0,z:1}});
+   const freePage=await browser.newPage({viewport:{width,height:740},reducedMotion:'reduce'});
+   await freePage.goto(url+'/?board='+id);
+   await freePage.waitForFunction(id=>pane(current())?.state()?.boardId===id&&!pane(current()).state().loading,id);
+   const freeFrame=await(await freePage.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+   const snapshot=()=>freeFrame.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {nodes:clone(board.nodes),edges:clone(board.edges),history:history.length,zoom:view().z};
+   });
+   const before=await snapshot();
+   assert(await freeFrame.evaluate(()=>whiteboardStoryLayout.contains(board.nodes[0],center())),
+    'the natural center is already occupied');
+   const openNew=async()=>{
+    await freeFrame.locator('.story-tools summary').click();
+    await freeFrame.getByRole('button',{name:'新建灵感卡',exact:true}).click();
+    const field=freeFrame.locator('#nodes .node.active #title');
+    await field.waitFor();
+    assert(await field.evaluate(el=>document.activeElement===el));
+    const state=await snapshot(),created=state.nodes.at(-1);
+    assert.equal(created.storyFit,true);
+    assert.equal(created.storyParent,undefined);
+    assert.equal(state.history,before.history+1);
+    assert.deepEqual(state.nodes.slice(0,-1),before.nodes);
+    assert.deepEqual(state.edges,before.edges);
+    assert(before.nodes.every(paper=>!overlaps(paper,created)),
+     'the new card must start in free space instead of covering an existing note');
+    const title=await field.boundingBox(),canvasBox=await freeFrame.locator('#canvas').boundingBox();
+    assert(title.x>=canvasBox.x&&title.x+title.width<=canvasBox.x+canvasBox.width&&
+     title.y>=canvasBox.y&&title.y+title.height<=canvasBox.y+canvasBox.height,'the title must be visible when the caret arrives');
+    return field;
+   };
+   await openNew();
+   await freePage.keyboard.press('Escape');
+   assert.equal(await freeFrame.locator('#nodes .node.active #title').count(),0);
+   await freePage.keyboard.press('Control+z');
+   assert.deepEqual(await snapshot(),before);
+   const field=await openNew();
+   await field.fill('另一条线索');
+   await freeFrame.locator('#nodes .node.active #body').fill('可以晚一点再决定放在哪。');
+   await freeFrame.locator('#inlineDone').click();
+   const result=await snapshot(),created=result.nodes.at(-1);
+   assert.equal(created.title,'另一条线索');
+   assert.equal(created.body,'可以晚一点再决定放在哪。');
+   assert.deepEqual(result.nodes.slice(0,-1),before.nodes);
+   assert(before.nodes.every(paper=>!overlaps(paper,created)));
+   assert.equal(result.zoom,before.zoom);
+   assert(await freeFrame.evaluate(()=>persist()));
+   const saved=await(await fetch(url+'/api/boards/'+id)).json();
+   assert.deepEqual(saved.nodes,result.nodes);
+   assert.deepEqual(saved.edges,before.edges);
+   await freePage.close();
+  }
+  console.log('New independent card starts clear of nearby notes with keyboard focus, a clean Undo and durable text at 320 and 1360 pixels');
  }finally{
   if(browser)await browser.close();
   if(server.exitCode===null){server.kill();await new Promise(resolve=>server.once('exit',resolve))}

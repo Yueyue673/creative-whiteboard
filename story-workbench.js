@@ -589,7 +589,7 @@
   placementMenu.hidden=!actions.length;
   for(const [label,run] of actions)action(label,run,placementMenu);
  });
- action('新建灵感卡',()=>{if(enabled())addNote(center(),{storyFit:true})});
+ action('新建灵感卡',()=>{if(enabled())addNote(undefined,{storyFit:true})});
  action('新建灵感文件夹',()=>createFrame('folder'));
  const camera=document.createElement('input');
  camera.type='file';
