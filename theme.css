@@ -363,6 +363,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  --archive-edge:#aca390;
  --archive-index:#e1d8c5;
  --archive-guide:#47675f;
+ --archive-relation:#62594e;
  --archive-ease:cubic-bezier(.2,.75,.25,1);
 }
 :root[data-appearance="archive-paper"] body #shellHeader{
@@ -441,9 +442,15 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #nodes>.node.story-drop-target{outline-color:var(--archive-guide)}
 :root[data-appearance="archive-paper"] .story-drop-slot{border-color:var(--archive-guide);background:#587d6d19}
 :root[data-appearance="archive-paper"] .story-drop-status{color:var(--archive-paper);background:var(--archive-ink);border-color:var(--archive-ink)}
-:root[data-appearance="archive-paper"] .story-ownership-lines path{stroke:var(--archive-guide)}
-:root[data-appearance="archive-paper"] .story-ownership-lines .story-hub{fill:var(--archive-guide)}
-:root[data-appearance="archive-paper"] #edgePaths .connector-line{stroke:#62594e}
+:root[data-appearance="archive-paper"] .story-ownership-lines path{
+ stroke:var(--archive-guide);stroke-width:1.15;vector-effect:non-scaling-stroke
+}
+:root[data-appearance="archive-paper"] .story-ownership-lines .story-stem{stroke-width:1.6}
+:root[data-appearance="archive-paper"] .story-ownership-lines .story-hub{
+ fill:var(--archive-guide);stroke:var(--archive-guide);stroke-width:1;vector-effect:non-scaling-stroke
+}
+:root[data-appearance="archive-paper"] #edgePaths .connector-line{stroke:var(--archive-relation)}
+:root[data-appearance="archive-paper"] #connectorArrow path{stroke:var(--archive-relation);stroke:context-stroke}
 :root[data-appearance="archive-paper"] #edgePaths .connector.selected .connector-line{stroke:var(--ui-focus,var(--ui-accent))}
 :root[data-appearance="archive-paper"] #storyScripts{padding:12px;gap:9px}
 :root[data-appearance="archive-paper"] .story-script-heading{

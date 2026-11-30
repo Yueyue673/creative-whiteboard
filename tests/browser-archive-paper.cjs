@@ -18,9 +18,12 @@ async function run(){
    assert(i<80,'The isolated server did not start');
    await new Promise(resolve=>setTimeout(resolve,100));
   }
-  const item={format:'creative-board',version:1,name:'档案纸验收',view:{x:50,y:65,z:1},edges:[],
+  const relationName='停一拍再进入';
+  const item={format:'creative-board',version:1,name:'档案纸验收',view:{x:50,y:65,z:1},
+   edges:[{id:'given-relation',from:'given-card',to:'given-echo',fromSide:'right',toSide:'left',portsExplicit:true,label:relationName}],
    nodes:[{id:'given-part',type:'frame',storyRole:'part',storyOrder:0,title:'开场',x:10,y:20,w:140,h:42},
-    {id:'given-card',type:'note',title:'静',sizeMode:'manual',storyParent:'given-part',x:50,y:100,w:106,h:60}],
+    {id:'given-card',type:'note',title:'静',sizeMode:'manual',storyParent:'given-part',x:50,y:100,w:106,h:60},
+    {id:'given-echo',type:'note',title:'稍后回到窗边',sizeMode:'manual',x:400,y:175,w:140,h:80}],
    storyDrafts:[{id:'given-script',title:'示例剧本',text:'场景一　窗边\n\n    她翻过一张纸。'}],storyActiveDraft:'given-script'};
   const written=await fetch(base+'/api/boards/archive',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(item)});
   assert.equal(written.status,200);
@@ -46,6 +49,52 @@ async function run(){
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);
   assert.equal(await frame.locator('.story-stem').evaluate(el=>getComputedStyle(el).stroke),'rgb(71, 103, 95)');
+  const relation=frame.locator('[data-edge=given-relation] .connector-line');
+  const graph=()=>frame.evaluate(()=>{
+   const path=document.querySelector('[data-edge=given-relation] .connector-line'),owner=document.querySelector('.story-branch');
+   const hub=document.querySelector('.story-hub'),arrow=$('connectorArrow').querySelector('path');
+   const manual=getComputedStyle(path),branch=getComputedStyle(owner),joint=getComputedStyle(hub);
+   return {zoom:view().z,manual:{color:manual.stroke,dash:manual.strokeDasharray,marker:manual.markerEnd},
+    arrow:getComputedStyle(arrow).stroke,guide:{color:branch.stroke,dash:branch.strokeDasharray,weight:parseFloat(branch.strokeWidth)*
+     (branch.vectorEffect==='non-scaling-stroke'?1:view().z)},hub:{x:hub.getAttribute('cx'),y:hub.getAttribute('cy'),edge:joint.stroke},
+    label:path.parentElement.querySelector('text').getAttribute('aria-label')};
+  });
+  const initialGraph=await graph();
+  for(let i=0;i<5;i++)await frame.locator('#minus').click();
+  const overviewGraph=await graph();
+  if(process.env.ARCHIVE_EDGE_PROOF)await page.screenshot({path:process.env.ARCHIVE_EDGE_PROOF+'-overview.png'});
+  assert.equal(initialGraph.zoom,1);
+  assert(overviewGraph.zoom<.55);
+  assert.equal(initialGraph.manual.dash,'none');
+  assert.notEqual(initialGraph.guide.dash,'none');
+  assert.notEqual(initialGraph.manual.color,initialGraph.guide.color);
+  assert.match(initialGraph.manual.marker,/#connectorArrow/);
+  assert.equal(initialGraph.arrow,'context-stroke','a manual arrow must use the same ink as its own path');
+  assert(initialGraph.guide.weight>1&&initialGraph.guide.weight<1.8);
+  assert.equal(overviewGraph.guide.weight,initialGraph.guide.weight,'the ownership route should stay above a hairline at overview zoom');
+  assert.deepEqual(overviewGraph.hub,initialGraph.hub);
+  assert.equal(initialGraph.hub.edge,initialGraph.guide.color);
+  assert.equal(overviewGraph.label,relationName);
+  for(let i=0;i<5;i++)await frame.locator('#plus').click();
+  if(process.env.ARCHIVE_EDGE_PROOF)await page.screenshot({path:process.env.ARCHIVE_EDGE_PROOF+'-normal.png'});
+  const point=await relation.evaluate(path=>{
+   const length=path.getTotalLength(),point=path.getPointAtLength(length*.66).matrixTransform(path.getScreenCTM());
+   return {x:point.x,y:point.y};
+  });
+  const iframe=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().boundingBox();
+  await page.mouse.click(iframe.x+point.x,iframe.y+point.y);
+  const highlighted=await graph();
+  assert.notEqual(highlighted.manual.color,initialGraph.manual.color);
+  assert.equal(highlighted.arrow,'context-stroke');
+  assert.deepEqual(highlighted.hub,initialGraph.hub);
+  await frame.getByRole('button',{name:'连线操作',exact:true}).click();
+  const note=frame.locator('#connectorLabelInput');
+  assert.equal(await note.inputValue(),relationName);
+  await note.fill('试改说明');
+  await frame.getByRole('button',{name:'保存说明',exact:true}).click();
+  assert.equal((await graph()).label,'试改说明');
+  await page.keyboard.press('Control+z');
+  assert.equal((await graph()).label,relationName);
   await frame.locator('.story-tools summary').click();
   assert.equal(await frame.locator('.story-tool-list').evaluate(el=>getComputedStyle(el).animationName),'archive-surface-enter');
   await frame.getByRole('button',{name:'打开剧本',exact:true}).click();
