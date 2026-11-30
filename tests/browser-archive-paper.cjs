@@ -94,7 +94,14 @@ async function run(){
   await cardFrame.waitForFunction(()=>document.documentElement.dataset.appearance==='archive-paper'&&
    document.querySelector('[data-id=wide] img')?.naturalWidth===500&&document.querySelector('[data-id=short].story-auto'));
   const card=id=>cardFrame.locator('#nodes>[data-id="'+id+'"]');
+  const settledSize=id=>cardFrame.evaluate(async key=>{
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const node=board.nodes.find(n=>n.id===key);
+   return [node.w,node.h];
+  },id);
+  const shortSize=await settledSize('short');
   await card('short').click();
+  assert.deepEqual(await settledSize('short'),shortSize);
   const box=await card('short').boundingBox(),image=await card('wide').boundingBox();
   const tools=card('short').locator('.block-actions'),bar=await tools.boundingBox();
   const viewport=await cardFrame.locator('#canvas').boundingBox();
@@ -109,6 +116,11 @@ async function run(){
   await card('wide').click();
   assert(!overlaps(await card('wide').locator('.block-actions').boundingBox(),box));
   await card('short').click();
+  await card('short').dblclick();
+  await card('short').locator('#title').waitFor();
+  assert.deepEqual(await settledSize('short'),shortSize);
+  await cardPage.keyboard.press('Escape');
+  assert.deepEqual(await settledSize('short'),shortSize);
   await tools.getByRole('button',{name:'展开编辑',exact:true}).focus();
   await cardPage.keyboard.press('Enter');
   const editor=cardFrame.locator('#dialog');
@@ -118,6 +130,7 @@ async function run(){
   assert.equal(await editor.isVisible(),false);
   await cardPage.keyboard.press('Control+z');
   assert.equal(await cardFrame.evaluate(()=>board.nodes.find(n=>n.id==='short').title),'静');
+  assert.deepEqual(await settledSize('short'),shortSize,'undoing a title edit keeps the restored card fully fitted while deselected');
   await card('short').click();
   const center=async locator=>{
    const rect=await locator.boundingBox();
@@ -135,14 +148,10 @@ async function run(){
   await cardPage.mouse.move(destination.x,destination.y,{steps:12});
   await cardPage.mouse.up();
   await cardFrame.waitForFunction(()=>board.edges.some(e=>e.from==='short'&&e.to==='next'));
-  const read=()=>cardFrame.evaluate(()=>({
-   // Fitting after leaving the editor can update derived dimensions.
-   nodes:clone(board.nodes).map(n=>{
-    if(!n.storyFit)return n;
-    const {w,h,...content}=n;
-    return content;
-   }),edges:clone(board.edges),history:history.length
-  }));
+  const read=()=>cardFrame.evaluate(async()=>{
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   return {nodes:clone(board.nodes),edges:clone(board.edges),history:history.length};
+  });
   const connected=await read();
   const intoPart=async()=>{
    const source=await center(card('short')),part=await center(card('opening').locator('h3'));
@@ -161,6 +170,7 @@ async function run(){
   assert.deepEqual((await read()).edges,connected.edges);
   await cardPage.keyboard.press('Control+z');
   assert.deepEqual(await read(),connected);
+  assert.deepEqual(await settledSize('short'),shortSize);
   console.log('Archive selection bar avoids nearby unlinked artwork; keyboard edit, link port, ownership, cancellation and undo verified');
   await cardContext.close();
   await theme('resolve');

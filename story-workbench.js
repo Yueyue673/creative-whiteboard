@@ -113,8 +113,10 @@
    if(widthChanged){
     n.w=width;
     el.style.width=width+'px';
-    growContentFields(el);
    }
+   // The shared draw grows the fields before applying the story card padding.
+   // Recheck them at the final width, even if Undo restored that same width.
+   growContentFields(el);
    const height=whiteboardSizing.measure(n,el);
    if(!widthChanged&&(height==null||Math.abs(n.h-height)<2))continue;
    if(height!=null)n.h=height;

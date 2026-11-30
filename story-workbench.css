@@ -16,6 +16,8 @@
 #nodes>.node[data-story-role]>.resize{display:none}
 #nodes>.node.story-auto.resizable-note>.resize{display:none}
 #nodes>.node.story-auto .edit-scroll{padding:8px 12px}
+#nodes>.node.story-auto .edit-scroll>:is(textarea,.note-markdown){flex-shrink:0}
+#nodes>.node.story-auto .edit-scroll>textarea{display:block}
 #nodes>.node.story-auto .edit-scroll>.cell-images{display:block;flex:none;margin:4px 0}
 #nodes>.node.story-auto .edit-scroll>.cell-images figure{height:auto;width:100%}
 #nodes>.node.story-auto .edit-scroll>.cell-images img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain}

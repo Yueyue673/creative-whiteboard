@@ -287,7 +287,9 @@ async function run(){
   await frame.getByRole('button',{name:'台词缩进',exact:true}).click();
   assert.match(await draft.inputValue(),/\n    小林：先听。$/);
   assert(await node('story-open').isVisible());
+  await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const finished=await state();
+  const fittedSizes=value=>value.nodes.filter(n=>n.storyFit).map(({id,w,h})=>({id,w,h}));
   assert(await frame.evaluate(()=>persist()));
   const stored=await(await fetch(url+'/api/boards/story')).json();
   assert.deepEqual(stored.edges,initial.edges);
@@ -300,6 +302,13 @@ async function run(){
   await frame.waitForFunction(()=>board?.nodes.some(n=>n.id==='story-light')&&!loading);
   await draft.waitFor();
   assert.equal(await draft.inputValue(),finished.drafts[0].text);
+  await frame.waitForFunction(()=>[...document.querySelectorAll('#nodes .story-auto img')].every(img=>img.naturalWidth));
+  await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.deepEqual(fittedSizes(await state()),fittedSizes(finished));
+  const clipped=await frame.locator('#nodes .story-auto .edit-scroll').evaluateAll(areas=>
+   areas.filter(area=>area.scrollHeight>area.clientHeight+1)
+    .map(area=>[area.closest('.node').dataset.id,area.clientHeight,area.scrollHeight]));
+  assert.deepEqual(clipped,[],'the title, paragraph and the full images should fit after reopening');
   await draft.press('End');await draft.press('Enter');await draft.press('End');
   await draft.press('Backspace');
   await draft.press('Backspace');
