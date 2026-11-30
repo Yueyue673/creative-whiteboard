@@ -1018,3 +1018,35 @@ let wfOpenPickedResources;
 
  sync();
 })();
+
+/* The compact archive shelf reuses the original filter and order controls. */
+(() => {
+ const pane=$('assetPane');
+ const toggle=document.createElement('button');
+ toggle.id='archiveLibraryFilter';
+ toggle.type='button';
+ toggle.setAttribute('aria-expanded','false');
+ toggle.setAttribute('aria-controls','archiveLibraryKinds archiveLibraryOrder');
+ let expanded=false;
+ function sync(){
+  const bar=$('wfPickedBar'),kind=pane.querySelector('.wf-library-filters'),order=pane.querySelector('.wf-library-order');
+  if(!bar||!kind||!order)return;
+  kind.id='archiveLibraryKinds';
+  order.id='archiveLibraryOrder';
+  if(!toggle.isConnected)$('wfSelectAll').after(toggle);
+  const review=$('wfPickedReview').getAttribute('aria-pressed')==='true';
+  const active=[wfLibraryKind!=='all',wfLibraryOrder!=='original',wfLibraryBranchActive()].filter(Boolean).length;
+  const label=active?'筛选 · '+active:'筛选';
+  if(toggle.textContent!==label)toggle.textContent=label;
+  toggle.setAttribute('aria-label',active?'筛选与排序，已有 '+active+' 项调整':'筛选与排序');
+  toggle.setAttribute('aria-expanded',String(expanded&&!review));
+  toggle.disabled=review;
+  pane.classList.toggle('archive-filters-open',expanded&&!review);
+ }
+ toggle.onclick=()=>{expanded=!expanded;sync()};
+ const draw=renderAssets;
+ renderAssets=function(){draw();sync()};
+ const selection=updateAssetSelection;
+ updateAssetSelection=function(){selection();sync()};
+ sync();
+})();
