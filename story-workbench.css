@@ -6,6 +6,7 @@
 .story-tool-list{position:absolute;left:0;top:calc(100% + 4px);padding:4px;display:grid;gap:2px;min-width:146px}
 .story-tools:not([open]) .story-tool-list{display:none}
 .story-tool-list button{white-space:nowrap;text-align:left;padding:6px 9px}
+.story-placement-actions:not([hidden]){display:grid;gap:2px;padding:3px 0;border-block:1px solid var(--ui-line,#ccc)}
 #nodes>.node[data-story-role]{--story-stroke:#708580;border:1px solid var(--story-stroke);border-radius:8px;z-index:calc(-100 + var(--story-depth,0));cursor:grab}
 #nodes>.node[data-story-role="part"]{background:color-mix(in srgb,var(--ui-panel,#f7f6ef) 95%,#98c8be)}
 #nodes>.node[data-story-role="folder"]{background:color-mix(in srgb,var(--ui-panel,#f7f6ef) 90%,#d6bb83);--story-stroke:#9c8454}

@@ -406,11 +406,25 @@
   }else Promise.resolve(importFiles(files,point)).catch(libraryImportError);
  },true);
 
- function createFrame(kind){
+ function partPlacement(id,location){
+  const tree=currentLayout(),anchor=tree.byId.get(id);
+  if(!isPart(anchor))return null;
+  if(location==='inside'&&tree.numbers.get(id).split('.').length>=maximumDepth)return null;
+  const parentId=location==='inside'?id:tree.parents.get(id)||null;
+  const peers=(parentId?tree.children.get(parentId)||[]:tree.roots).filter(isPart);
+  const index=location==='inside'?peers.length:peers.indexOf(anchor)+(location==='after'?1:0);
+  return {parentId,index,peers,anchor};
+ }
+ function createFrame(kind,placement){
   if(!enabled())return;
   const label=kind==='part'?'Part':'灵感文件夹',owner=board;
-  askName('新建'+label,'',name=>{
+  const original=placement&&partPlacement(placement.id,placement.location);
+  if(placement&&!original)return;
+  const locationName=placement&&({before:'前',after:'后',inside:'内'})[placement.location];
+  askName(original?'在「'+original.anchor.title+'」'+locationName+'新建 Part':'新建'+label,'',name=>{
    if(!enabled()||board!==owner||!name.trim())return;
+   const destination=placement&&partPlacement(placement.id,placement.location);
+   if(placement&&!destination){toast('该 Part 的位置已变更，请重新选择');return}
    cancelCanvasGesture();
    undoPoint();
    const point=center(),node={id:uid(),type:'frame',storyRole:kind,title:name.trim(),body:'',tags:[],x:point.x-80,y:point.y-44,w:160,h:88};
@@ -419,9 +433,15 @@
      const top=board.nodes.reduce((top,n)=>Math.min(top,n.y),point.y);
      board.storyOrigin={x:point.x-110,y:top-150};
     }
-    const tree=ownership(board.nodes);
-    const peers=tree.roots;
-    node.storyOrder=peers.length?(peers.at(-1).storyOrder||0)+1:0;
+    if(destination){
+     const {parentId,index,peers}=destination;
+     if(parentId)node.storyParent=parentId;
+     peers.splice(index,0,node);
+     peers.forEach((peer,i)=>{peer.storyOrder=i});
+    }else{
+     const peers=ownership(board.nodes).roots;
+     node.storyOrder=peers.length?(peers.at(-1).storyOrder||0)+1:0;
+    }
    }
    if(kind==='folder'){
     const overlaps=n=>n.x<node.x+node.w+16&&n.x+n.w>node.x-16&&n.y<node.y+node.h+16&&n.y+n.h>node.y-16;
@@ -444,14 +464,33 @@
  tools.innerHTML='<summary>创作节点</summary><div class="story-tool-list"></div>';
  const menu=tools.lastElementChild;
  $('creationDock').after(tools);
- function action(label,run){
+ function action(label,run,container=menu){
   const button=document.createElement('button');
   button.type='button';
   button.textContent=label;
   button.onclick=()=>{tools.open=false;run()};
-  menu.append(button);
+  container.append(button);
+  return button;
  }
- action('新建 Part',()=>createFrame('part'));
+ function partActions(id){
+  if(!enabled()||!isPart(board.nodes.find(node=>node.id===id)))return [];
+  const choices=[['before','在前面新建 Part'],['after','在后面新建 Part'],['inside','在里面新建子 Part']];
+  return choices.filter(([location])=>location!=='inside'||partPlacement(id,location))
+   .map(([location,label])=>[label,()=>createFrame('part',{id,location})]);
+ }
+ window.whiteboardStory.partActions=partActions;
+ const newPart=action('新建 Part',()=>createFrame('part'));
+ const placementMenu=document.createElement('div');
+ placementMenu.className='story-placement-actions';
+ placementMenu.hidden=true;
+ newPart.after(placementMenu);
+ tools.addEventListener('toggle',()=>{
+  if(!tools.open)return;
+  const actions=selected.size===1?partActions([...selected][0]):[];
+  placementMenu.replaceChildren();
+  placementMenu.hidden=!actions.length;
+  for(const [label,run] of actions)action(label,run,placementMenu);
+ });
  action('新建灵感卡',()=>{if(enabled())addNote(center(),{storyFit:true})});
  action('新建灵感文件夹',()=>createFrame('folder'));
  const camera=document.createElement('input');

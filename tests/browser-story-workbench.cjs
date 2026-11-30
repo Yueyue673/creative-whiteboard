@@ -100,6 +100,32 @@ async function run(){
   assert.deepEqual((await state()).edges,initial.edges);
   await page.keyboard.press('Control+z');
   assert.deepEqual((await state()).nodes,initial.nodes);
+  const relativePart=async(location,label)=>{
+   const input=frame.locator('#dialog input');
+   assert.match(await frame.locator('#dialog h2').textContent(),/门外的声音/);
+   await input.fill(label);
+   await frame.getByRole('button',{name:'确定',exact:true}).click();
+   const current=await state(),created=current.nodes.find(n=>n.title===label);
+   assert.equal(created.storyParent,location==='inside'?'story-door':'story-middle');
+   const siblings=current.nodes.filter(n=>n.storyRole==='part'&&n.storyParent===created.storyParent)
+    .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id);
+   const expected=location==='inside'?[created.id]:location==='after'?['story-light','story-door',created.id]:['story-light',created.id,'story-door'];
+   assert.deepEqual(siblings,expected);
+   assert.deepEqual(current.edges,initial.edges);
+   await page.keyboard.press('Control+z');
+   assert.deepEqual((await state()).nodes,initial.nodes);
+  };
+  await node('story-door').locator('h3').click({button:'right'});
+  if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-context.png'});
+  await frame.getByRole('menuitem',{name:'在前面新建 Part',exact:true}).click();
+  await relativePart('before','进门之前');
+  await node('story-door').locator('h3').click();
+  await menu('在后面新建 Part');
+  await relativePart('after','进门之后');
+  await node('story-door').locator('h3').click({button:'right'});
+  await frame.getByRole('menuitem',{name:'在里面新建子 Part',exact:true}).click();
+  await relativePart('inside','听见响动');
+  await frame.locator('#fit').click();
   const pathBefore=await link(),doorBefore=await box('story-open'),outside=await point('story-open',.1,15),other=await box('story-spare');
   await start('story-light');
   await move(outside);
