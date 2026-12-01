@@ -306,5 +306,8 @@
   "tests/library-history-ack.cjs",
   "tests/browser-story-workbench.cjs",
   "tests/browser-archive-paper.cjs",
-  "tests/browser-archive-library-density.cjs"
+  "tests/browser-archive-library-density.cjs",
+  "tests/browser-story-cancel.cjs",
+  "tests/browser-part-index.cjs",
+  "tests/browser-story-skeleton.cjs"
 ]

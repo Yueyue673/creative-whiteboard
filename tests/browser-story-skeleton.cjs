@@ -1,0 +1,477 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const {chromium} = require('playwright');
+
+async function exercise(page, base) {
+  const mouse = page.mouse;
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base + '/?board=wind');
+  await page.waitForFunction(() => pane(current())?.state()?.boardId === 'wind' && !pane(current()).state().loading);
+  let frame = await (await page.evaluateHandle(() => frames.get(current().id))).asElement().contentFrame();
+  const node = id => frame.locator('#nodes > [data-id="' + id + '"]');
+  const portrait = node('portrait').locator('.edit-scroll img').first();
+  await portrait.evaluate(image => image.decode());
+  // Wait for two identical frames after the decoded image has been fitted.
+  await frame.waitForFunction(() => {
+    const photo = board.nodes.find(n => n.id === 'portrait');
+    return photo.w > 0 && photo.h > photo.w && photo.x > 0;
+  });
+  await frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const point = async (locator, fx=.5, fy=.5) => {
+    const b = await locator.boundingBox();
+    assert(b, 'pointer target must be visible');
+    return [b.x + b.width * fx, b.y + b.height * fy];
+  };
+  const heading = id => node(id).locator('h3');
+  const boardState = () => frame.evaluate(() => clone({nodes:board.nodes,edges:board.edges}));
+  const screenshot = async name => {
+    if (process.env.STORY_SKELETON_PROOF) await page.screenshot({path:path.join(process.env.STORY_SKELETON_PROOF,name+'.png')});
+  };
+  await mouse.move(8,8);
+  assert.equal(await frame.evaluate(()=>selected.size),0,'compare the resting boards without a selection');
+  if (process.env.STORY_SKELETON_PROOF) await fs.mkdir(process.env.STORY_SKELETON_PROOF,{recursive:true});
+  await screenshot(process.env.STORY_SKELETON_STAGE || 'current');
+  const initial = await boardState();
+  assert.equal(initial.edges.find(e => e.id === 'echo').to,'ending');
+  if(process.env.STORY_SKELETON_STAGE==='before'){
+    assert.deepEqual(errors,[]);
+    console.log('Captured the baseline with the same board, selection, viewport and zoom.');
+    return;
+  }
+  await mouse.click(...await point(heading('first'), .45));
+  await mouse.move(8,8);
+  const move = coordinates => mouse.move(...coordinates,{steps:12});
+  const headerPoint = async (id, fx=.4) => {
+    const b = await node(id).boundingBox();
+    return [b.x+b.width*fx, b.y+Math.min(16,b.height/2)];
+  };
+  const start = async id => {
+    await mouse.move(...await headerPoint(id));
+    await mouse.down();
+  };
+  const preview = frame.locator('.story-drop-status');
+  const guide = frame.locator('.story-insert-guide');
+  const getNode = (state,id) => state.nodes.find(n=>n.id===id);
+  const word=await node('wind').boundingBox();
+  assert(word.width<=100&&word.height<word.width,'one-word card retains a compact reading footprint: '+JSON.stringify(word));
+  const wordTitle=node('wind').locator('[data-preview-id="title"]');
+  assert.equal(await wordTitle.evaluate(el=>getComputedStyle(el).backgroundImage),'none','a one-word card needs no second ruled line');
+  const echoPath = () => frame.locator('[data-edge=echo] .connector-line').getAttribute('d');
+  const geometry = id => frame.evaluate(id => {
+    const part = document.querySelector('#nodes>[data-id="'+id+'"]');
+    const owner = document.querySelector('[data-story-owner="'+id+'"]');
+    const hub = owner.querySelector('.story-hub');
+    const marker=hub.getBoundingClientRect(),box=part.getBoundingClientRect();
+    const stem=owner.querySelector('.story-stem');
+    const start=stem.getPointAtLength(0).matrixTransform(stem.getScreenCTM());
+    return {
+      x:+hub.getAttribute('cx'), y:+hub.getAttribute('cy'),
+      dx:Math.round((+hub.getAttribute('cx')-parseFloat(part.style.left)-parseFloat(part.style.width)/2)*100)/100||0,
+      dy:Math.round((+hub.getAttribute('cy')-parseFloat(part.style.top)-parseFloat(part.style.height))*100)/100,
+      centered:marker.width>0&&Math.abs(marker.x+marker.width/2-(box.x+box.width/2))<.75&&Math.abs(start.x-(box.x+box.width/2))<.75&&Math.abs(start.y-box.bottom)<.75,
+      branches:[...owner.querySelectorAll('[data-story-card]')].map(p=>p.dataset.storyCard).sort()
+    };
+  },id);
+  const nest = async id => {
+    await move(await headerPoint(id));
+    assert.match(await preview.innerText(),/插在|放在此处/);
+    const slot = frame.locator('.story-nest-slot[data-story-target="'+id+'"]');
+    await move(await point(slot));
+    assert.equal(await slot.evaluate(el=>el.classList.contains('is-active')),true);
+    assert.equal(await guide.isVisible(),false);
+  };
+  const cancel = async () => {
+    await page.keyboard.press('Escape');
+    await mouse.up();
+    assert.equal(await preview.isVisible(),false);
+  };
+  const undo = () => page.keyboard.press('Control+z');
+  const firstPath = await echoPath();
+  const parts = state => ['opening','middle','ending','first','second'].map(id => {
+    const {x,y,w,h}=getNode(state,id);
+    return [id,x,y,w,h];
+  });
+  const verifyGroups = async (state,geometryFor=geometry) => {
+    const parts=state.nodes.filter(n=>n.storyRole==='part');
+    const cards=state.nodes.filter(n=>n.type!=='frame'&&parts.some(p=>p.id===n.storyParent));
+    const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+    const verticalOffsets=[];
+    for(const owner of parts){
+      const hub=await geometryFor(owner.id);
+      assert(hub.centered&&Math.abs(hub.dx)<=.05,owner.id+' outlet is not centered at its visible bottom');
+      verticalOffsets.push(hub.dy);
+      const owned=cards.filter(c=>c.storyParent===owner.id);
+      assert.deepEqual(hub.branches,owned.map(c=>c.id).sort());
+      for(const c of owned){
+        assert(c.x>=owner.x-.05&&c.x+c.w<=owner.x+owner.w+.05,c.id+' lies outside '+owner.id);
+        assert(c.y>=owner.y+owner.h,c.id+' must appear below its Part');
+      }
+      const peers=parts.filter(p=>p.storyParent===owner.storyParent&&p.id!==owner.id);
+      assert(peers.every(p=>p.x+p.w<=owner.x||p.x>=owner.x+owner.w),owner.id+' collides with a sibling');
+    }
+    assert(verticalOffsets[0]>0&&verticalOffsets.every(y=>Math.abs(y-verticalOffsets[0])<=.05),'bottom outlets have a consistent short stem');
+    for(const [index,c] of cards.entries())assert(cards.slice(index+1).every(other=>!overlaps(c,other)),c.id+' overlaps another owned card');
+    const middle=getNode(state,'middle'), own=cards.filter(c=>c.storyParent===middle.id);
+    const left=getNode(state,'first'), right=getNode(state,'second');
+    const laneLeft=Math.min(...own.map(c=>c.x)),laneRight=Math.max(...own.map(c=>c.x+c.w));
+    assert(left.x+left.w<=laneLeft&&right.x>=laneRight,'middle’s cards occupy a separate center column between its two children');
+  };
+  await verifyGroups(initial);
+  // The label is drawn underneath the node layer. Any card covering it makes the text unreadable.
+  const verifyLabel = async () => {
+    const label = frame.locator('[data-edge=echo] text');
+    assert.equal(await label.textContent(),'结尾回扣');
+    const occluders=await label.evaluate(text=>{
+      const r=text.getBoundingClientRect();
+      if(r.width<=0||r.height<=0)return ['invisible label'];
+      return [...document.querySelectorAll('#nodes>[data-id]')].filter(node=>{
+        const b=node.getBoundingClientRect();
+        return Math.min(r.right,b.right)>Math.max(r.left,b.left)&&Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top);
+      }).map(node=>node.dataset.id);
+    });
+    assert.deepEqual(occluders,[]);
+  };
+  await verifyLabel();
+  const ink = async (selector,path) => frame.locator(selector).evaluate((group,path)=>({
+    opacity:Number(getComputedStyle(group).opacity),width:parseFloat(getComputedStyle(group.querySelector(path)).strokeWidth)
+  }),path);
+  const echoInk=await ink('[data-edge=echo]','.connector-line');
+  const soundInk=await ink('[data-edge=sound]','.connector-line');
+  const firstInk=await ink('[data-story-owner=first]','.story-branch');
+  const secondInk=await ink('[data-story-owner=second]','.story-branch');
+  const firstHub = await geometry('first');
+  const peer = await node('second').boundingBox();
+  const rightOfPeer = await headerPoint('second',.93);
+  await start('first');
+  await move(rightOfPeer);
+  assert(await guide.isVisible(),'sibling insertion has a visible resting place');
+  assert.match(await preview.innerText(),/插在|调整顺序/);
+  assert((await node('second').boundingBox()).x<peer.x-4,'peer makes room before release');
+  assert.notEqual(await echoPath(),firstPath);
+  const movingHub = await geometry('first');
+  assert.deepEqual([movingHub.dx,movingHub.dy,movingHub.branches],[firstHub.dx,firstHub.dy,['light']]);
+  assert.notEqual(movingHub.x,firstHub.x);
+  if(process.env.STORY_SKELETON_STAGE==='after') await screenshot('sibling-preview');
+  await cancel();
+  assert.deepEqual(await boardState(),initial);
+  assert.equal(await echoPath(),firstPath);
+  await start('first');
+  await move(rightOfPeer);
+  await mouse.up();
+  let state=await boardState();
+  assert.equal(getNode(state,'first').storyParent,'middle');
+  assert(getNode(state,'first').storyOrder>getNode(state,'second').storyOrder);
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+
+  await start('first');
+  await nest('ending');
+  if(process.env.STORY_SKELETON_STAGE==='after') await screenshot('nest-preview');
+  await mouse.up();
+  state=await boardState();
+  assert.equal(getNode(state,'first').storyParent,'ending');
+  assert.equal(getNode(state,'light').storyParent,'first');
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  console.log('Verified live sibling gap, nested landing, Escape, one-step undo and child ownership.');
+
+  const beforeOpening=await headerPoint('opening',.12);
+  await start('first');
+  await move(beforeOpening);
+  assert(await guide.isVisible());
+  await mouse.up();
+  const extracted=await boardState();
+  assert.equal(getNode(extracted,'first').storyParent||null,null);
+  assert.equal(getNode(extracted,'light').storyParent,'first');
+  assert.deepEqual(extracted.edges,initial.edges);
+  await start('first');
+  await nest('middle');
+  await mouse.up();
+  state=await boardState();
+  assert.equal(getNode(state,'first').storyParent,'middle');
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),extracted);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  console.log('Verified dragging a child onto the root rail and then back inside its parent.');
+
+  await start('ending');
+  const middleBottom=await node('middle').boundingBox();
+  await move([middleBottom.x+middleBottom.width*.6,middleBottom.y+middleBottom.height+32]);
+  const firstFace=await node('first').boundingBox(),secondFace=await node('second').boundingBox();
+  const innerGap=[(firstFace.x+firstFace.width+secondFace.x)/2,secondFace.y+secondFace.height*.52];
+  await move(innerGap);
+  assert.match(await preview.innerText(),/放入 展开/);
+  assert.deepEqual(await boardState(),initial,'the visible interior insertion is still a preview');
+  await mouse.up();
+  state=await boardState();
+  const children=state.nodes.filter(n=>n.storyParent==='middle'&&n.storyRole==='part').sort((a,b)=>a.storyOrder-b.storyOrder);
+  assert.deepEqual(children.map(n=>n.id),['first','ending','second']);
+  assert.equal(getNode(state,'ending').storyParent,'middle');
+  assert.equal(getNode(state,'finish').storyParent,'ending');
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  console.log('Verified dropping into the actual gap between two children and undoing it.');
+
+
+  await start('first');
+  await move(await headerPoint('opening',.72));
+  // Reordering already moved the real target. Aim at its rendered title,
+  // then descend vertically into that same sheet, without using the named offer.
+  const leafHead = await headerPoint('opening',.66);
+  await move(leafHead);
+  const leafFace = await node('opening').boundingBox();
+  await move([leafHead[0],leafFace.y+leafFace.height*.85]);
+  assert.equal(await guide.isVisible(),false,'the leaf interior is an explicit nested drop');
+  assert.match(await preview.innerText(),/放入 开头/);
+  await mouse.move(leafHead[0]+1,leafFace.y+leafFace.height*.85+1);
+  assert.match(await preview.innerText(),/放入 开头/,'the chosen interior stays active during small hand movements');
+  assert.deepEqual(await boardState(),initial);
+  await cancel();
+  assert.deepEqual(await boardState(),initial);
+  assert.equal(await echoPath(),firstPath);
+  console.log('Verified direct vertical entry into the visible Part face and cancellation.');
+
+  const crossChildren = async () => {
+    await start('first');
+    await move(await headerPoint('second',.72));
+    await move(await headerPoint('ending',.72));
+    // Cross the visible title midpoint. Then follow the shifted neighbour
+    // to the same half of its sheet, without changing insertion sides.
+    await move(await headerPoint('ending',.76));
+    assert.match(await preview.innerText(),/结尾」后/);
+    const target=await headerPoint('ending',.62);
+    await move(target);
+    assert.match(await preview.innerText(),/结尾」后/);
+    return target;
+  };
+  const tracked=await crossChildren();
+  const endFace=await node('ending').boundingBox();
+  await move([tracked[0],endFace.y+endFace.height*.88]);
+  assert.match(await preview.innerText(),/放入 结尾/);
+  assert.equal(await guide.isVisible(),false);
+  await cancel();
+  assert.deepEqual(await boardState(),initial);
+
+  await crossChildren();
+  await move(await headerPoint('ending',.34));
+  assert.match(await preview.innerText(),/结尾」前|展开」后/,'crossing the visible midpoint can intentionally reverse insertion');
+  await mouse.up();
+  state=await boardState();
+  const rail=state.nodes.filter(n=>!n.storyParent&&n.storyRole==='part').sort((a,b)=>a.storyOrder-b.storyOrder);
+  assert.deepEqual(rail.map(n=>n.id),['opening','middle','first','ending']);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  console.log('Verified traversing a sibling to nest into a shifted neighbour, and reversing at its visible midpoint.');
+
+  const childOutlet = node('second').locator('.port.bottom');
+  await mouse.move(...await point(childOutlet));
+  await mouse.down();
+  assert.equal(await frame.evaluate(()=>gesture?.type),'link');
+  await move(await point(heading('ending')));
+  await mouse.up();
+  assert.deepEqual((await boardState()).edges.slice(-1).map(e=>[e.from,e.fromSide,e.to]),[['second','bottom','ending']]);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  const parentHub = await geometry('middle');
+  const ownedBefore = await node('wind').boundingBox();
+  const freeBefore = await node('reference').boundingBox();
+  const endOfRow = await headerPoint('ending',.95);
+  await start('middle');
+  await move(endOfRow);
+  assert(await guide.isVisible());
+  const parentMoving = await geometry('middle');
+  assert.notEqual(parentMoving.x,parentHub.x);
+  assert.deepEqual([parentMoving.dx,parentMoving.dy,parentMoving.branches],[parentHub.dx,parentHub.dy,['portrait','wind']]);
+  assert.notEqual((await node('wind').boundingBox()).x,ownedBefore.x);
+  assert.deepEqual(await node('reference').boundingBox(),freeBefore);
+  assert.notEqual(await echoPath(),firstPath);
+  await mouse.up();
+  state=await boardState();
+  assert.equal(getNode(state,'middle').storyOrder,2);
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+  console.log('Verified bottom outlet linking and moving the whole Part with its cards while the free card stays put.');
+
+  await node('portrait').click({position:{x:25,y:18}});
+  await page.keyboard.press('F2');
+  const removeImage=frame.locator('.live-layout [data-remove-image]').first();
+  await removeImage.click({timeout:3000});
+  const imageBytes=await frame.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=96;canvas.height=256;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#e5e1cf';ctx.fillRect(0,0,96,256);
+    ctx.fillStyle='#68776a';ctx.fillRect(12,18,24,220);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.keyboard.press('Escape');
+  await node('portrait').click({button:'right',position:{x:8,y:18}});
+  const [chooser]=await Promise.all([
+    page.waitForEvent('filechooser'),frame.getByRole('menuitem',{name:'插入图片…',exact:true}).click({timeout:4000})
+  ]);
+  await chooser.setFiles({name:'wind-curtain.png',mimeType:'image/png',buffer:Buffer.from(imageBytes,'base64')});
+  await frame.waitForFunction(()=>document.querySelector('[data-id=portrait] img')?.naturalWidth===96);
+  await page.keyboard.press('Escape');
+  const photograph=await portrait.evaluate(img=>{
+    const box=img.getBoundingClientRect(),card=img.closest('.node').getBoundingClientRect();
+    return {aspect:img.naturalWidth/img.naturalHeight,fit:getComputedStyle(img).objectFit,
+      contained:box.left>=card.left&&box.top>=card.top&&box.right<=card.right&&box.bottom<=card.bottom};
+  });
+  assert.deepEqual(photograph,{aspect:96/256,fit:'contain',contained:true});
+  await verifyGroups(await boardState());
+  await node('wind').dblclick({position:{x:25,y:18}});
+  const longText='风穿过走廊，先碰到纸，再吹开帘子。等脚步声消失，回到开头的空镜。'.repeat(9);
+  await frame.locator('#body').fill(longText);
+  await frame.waitForFunction(h=>board.nodes.find(n=>n.id==='wind').h>h+20,getNode(initial,'wind').h);
+  await page.keyboard.press('Escape');
+  state=await boardState();
+  const wind=getNode(state,'wind'), photo=getNode(state,'portrait');
+  await verifyGroups(state);
+  await verifyLabel();
+  assert(wind.w>getNode(initial,'wind').w);
+  assert(getNode(state,'middle').w>=getNode(initial,'middle').w,'the owning Part accommodates wrapped text');
+  assert.equal(getNode(state,'reference').x,getNode(initial,'reference').x);
+  assert.deepEqual(state.edges,initial.edges);
+  const editedHub=await geometry('middle');
+  assert.deepEqual([editedHub.dx,editedHub.dy],[parentHub.dx,parentHub.dy]);
+  await frame.waitForFunction(()=>!contentDirty&&!savingContent&&!savePromise);
+  const readback=await(await fetch(base+'/api/boards/wind')).json();
+  assert.equal(readback.nodes.find(n=>n.id==='wind').body,longText);
+  assert.equal(readback.nodes.find(n=>n.id==='portrait').images[0].assetId,photo.images[0].assetId);
+  assert.deepEqual(readback.edges,initial.edges);
+  await page.reload();
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='wind'&&!pane(current()).state().loading);
+  const reopened=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const reopenedPic=reopened.locator('[data-id=portrait] .edit-scroll img').first();
+  await reopenedPic.evaluate(img=>img.decode());
+  assert.equal(await reopenedPic.evaluate(img=>img.naturalWidth),96);
+  const saved=await reopened.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
+  assert.equal(getNode(saved,'wind').body,longText);
+  assert.deepEqual(parts(saved),parts(state));
+  assert.deepEqual(saved.nodes.map(n=>[n.id,n.storyOrder,n.storyParent]),state.nodes.map(n=>[n.id,n.storyOrder,n.storyParent]));
+  assert.deepEqual(saved.edges,initial.edges);
+  console.log('Verified replacing the portrait, text wrapping, the stable outlet, and reopening the saved board.');
+  frame=reopened;
+  const createFromOutlet=async (owner,action) => {
+    await frame.locator('#fit').click();
+    const iframe=await(await frame.frameElement()).boundingBox();
+    const blank=await frame.evaluate(({owner,action})=>{
+      const canvas=document.getElementById('canvas'),bounds=canvas.getBoundingClientRect();
+      const part=document.querySelector('#nodes>[data-id="'+owner+'"]').getBoundingClientRect();
+      const choices=[];
+      if(action==='direct'){
+        for(const offset of [62,78,53,102,132])for(const fx of [.5,.4,.6]){
+          choices.push([part.left+part.width*fx,part.bottom+offset*view().z]);
+        }
+      }else{
+        for(const fy of [.76,.62,.48,.84,.32])for(const fx of [.91,.82,.14,.45,.68]){
+          const x=bounds.left+bounds.width*fx;
+          if(x<part.left-24||x>part.right+24)choices.push([x,bounds.top+bounds.height*fy]);
+        }
+      }
+      for(const [x,y] of choices){
+        const hit=document.elementFromPoint(x,y);
+        if(hit?.closest('#canvas')===canvas&&!hit.closest('button,details,.inline-ui,.node,[data-edge]'))return [x,y];
+      }
+      throw Error('no visible free canvas for the outlet drop');
+    },{owner,action});
+    const previousCount=(await boardState()).nodes.length;
+    const socket=await point(node(owner).locator('.port.bottom'));
+    await mouse.move(...socket);
+    await mouse.down();
+    assert.equal(await frame.evaluate(()=>gesture?.type),'link');
+    await move([iframe.x+blank[0],iframe.y+blank[1]]);
+    await mouse.up();
+    if(action==='direct'){
+      await frame.waitForFunction(count=>board.nodes.length===count+1,previousCount,{timeout:1600});
+      assert.equal(await frame.getByRole('menuitem',{name:'在这里添加所属卡',exact:true}).isVisible(),false);
+    }else{
+      await frame.getByRole('menuitem',{name:action,exact:true}).click();
+    }
+    await page.keyboard.press('Escape');
+    await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    return boardState();
+  };
+  const openingBefore=getNode(saved,'opening'),middleBefore=getNode(saved,'middle');
+  const newCards=[
+    ['衣角',''],['窗缝','一阵风从窗框的缝隙进来，带动桌边的纸。'],
+    ['脚步渐近','脚步停在门外。留一点空白，再切下一个镜头。'],['静',''],
+    ['配乐','小提琴从远处开始。'],['灯影',''],['街声','自行车铃响过一次。'],['尾音','等风声过去才淡出。']
+  ];
+  for(const [index,[title,body]] of newCards.entries()){
+    const created=await createFromOutlet('opening',index===0?'direct':'在这里添加所属卡');
+    const last=created.nodes.at(-1);
+    await page.keyboard.press('F2');
+    await node(last.id).locator('#title').fill(title);
+    if(body)await node(last.id).locator('#body').fill(body);
+    await page.keyboard.press('Escape');
+    await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const crowded=await boardState();
+    assert.equal(getNode(crowded,last.id).title,title);
+    assert.equal(last.storyParent,'opening');
+    assert.equal(crowded.nodes.filter(n=>n.storyParent==='opening').length,index+2);
+    assert.deepEqual(crowded.edges,saved.edges,'creating an owned card does not add a manual reference');
+    await verifyGroups(crowded);
+  }
+  const crowded=await boardState();
+  assert(getNode(crowded,'opening').w>openingBefore.w,'adding cards widens the owning Part');
+  assert(getNode(crowded,'middle').x>middleBefore.x,'the next Part yields to a growing group');
+  if(process.env.STORY_SKELETON_STAGE==='after'){
+    await frame.locator('#fit').click();
+    await screenshot('crowded');
+  }
+  const looseState=await createFromOutlet('opening','在这里新建关联卡');
+  const loose=looseState.nodes.at(-1),reference=looseState.edges.at(-1);
+  assert.equal(loose.storyParent??null,null);
+  assert.deepEqual([reference.from,reference.to],['opening',loose.id]);
+  assert.equal(getNode(looseState,'opening').w,getNode(crowded,'opening').w);
+  console.log('Verified eight owned cards from the center socket: Part width '+openingBefore.w+' to '+getNode(crowded,'opening').w+', neighbour moved '+(getNode(crowded,'middle').x-middleBefore.x)+'px; a hand-linked card stayed independent.');
+  assert(firstInk.opacity>secondInk.opacity&&firstInk.width>secondInk.width,'selected ownership branches: '+JSON.stringify({firstInk,secondInk}));
+  assert(echoInk.opacity>soundInk.opacity&&echoInk.width>soundInk.width,'selected manual links: '+JSON.stringify({echoInk,soundInk}));
+  assert.deepEqual(errors,[]);
+}
+
+async function run() {
+  const root = path.resolve(__dirname,'..');
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(),'wb-wind-test-'));
+  const port = await require('./browser-port.cjs')();
+  const base = 'http://127.0.0.1:' + port;
+  const server = spawn(process.env.PYTHON || 'python',['server.py'],{
+    cwd:process.env.STORY_SKELETON_APP_ROOT || root, windowsHide:true,
+    env:{...process.env,CREATIVE_BOARD_DATA_DIR:temp,CREATIVE_BOARD_PORT:String(port)}
+  });
+  let browser;
+  try {
+    for(let attempt=0;;attempt++){
+      try { if((await fetch(base+'/api/health')).ok)break; } catch {}
+      assert(attempt<80,'the isolated whiteboard server did not start');
+      await new Promise(r=>setTimeout(r,100));
+    }
+    const sample=JSON.parse(await fs.readFile(path.join(root,'examples/wind-story.json'),'utf8'));
+    const response=await fetch(base+'/api/boards/wind',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(sample)});
+    assert.equal(response.status,200);
+    browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+    const page=await browser.newPage({viewport:{width:1360,height:860},reducedMotion:'reduce'});
+    await exercise(page,base);
+    if(process.env.STORY_SKELETON_STAGE!=='before'){
+      const exerciseMotion=require('./story-motion-gestures.cjs');
+      await exerciseMotion(browser,base,sample,'reduce');
+      await exerciseMotion(browser,base,sample,'no-preference');
+    }
+  } finally {
+    if(browser)await browser.close();
+    if(server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}
+    if(path.dirname(await fs.realpath(temp))===await fs.realpath(os.tmpdir()))await fs.rm(temp,{recursive:true,force:true});
+  }
+}
+run().catch(error=>{console.error(error);process.exitCode=1});
