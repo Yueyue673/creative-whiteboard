@@ -70,6 +70,91 @@ async function run(){
   await frame.waitForFunction(()=>board.nodes.some(n=>n.id==='story-quiet'&&n.w<110)&&[...document.querySelectorAll('.story-auto img')].every(img=>img.naturalWidth));
   await frame.locator('#fit').click();
   const initial=await state(),lookup=id=>get(initial,id);
+  const centerOf=async control=>{
+   const rect=await control.boundingBox();
+   assert(rect,'control has a hit area');
+   return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+  };
+  const quietPort=node('story-quiet').locator('.port.right'),longPort=node('story-long').locator('.port.right');
+  const markWidth=port=>port.evaluate(el=>parseFloat(getComputedStyle(el,'::before').width));
+  assert(await markWidth(quietPort)<await markWidth(longPort),'small cards get smaller ink marks');
+  await node('story-quiet').click();
+  const opacity=port=>port.evaluate(el=>getComputedStyle(el).opacity);
+  assert.equal(await opacity(quietPort),'0','selection alone leaves the paper clear');
+  await move(await centerOf(quietPort));
+  await frame.waitForFunction(()=>getComputedStyle(document.querySelector('[data-id="story-quiet"]>.port.right')).opacity==='1');
+  await move(await centerOf(node('story-quiet')));
+  await frame.waitForFunction(()=>getComputedStyle(document.querySelector('[data-id="story-quiet"]>.port.right')).opacity==='0');
+  const corner=await centerOf(node('story-spare').locator('[data-resize-direction=se]'));
+  await move(corner);
+  await page.mouse.down();
+  await move({x:corner.x+46,y:corner.y+30});
+  await page.mouse.up();
+  const resized=get(await state(),'story-spare');
+  assert.equal(resized.storyFit,false);
+  assert(resized.w>lookup('story-spare').w&&resized.h>lookup('story-spare').h);
+  assert.deepEqual((await state()).edges,initial.edges);
+  assert(await frame.evaluate(()=>persist()));
+  const storedSpare=(await(await fetch(url+'/api/boards/story')).json()).nodes.find(n=>n.id==='story-spare');
+  assert.deepEqual(storedSpare,resized);
+  await node('story-spare').click({button:'right'});
+  await frame.getByRole('menuitem',{name:'自动适应内容',exact:true}).click();
+  await frame.waitForFunction(width=>{
+   const note=board.nodes.find(n=>n.id==='story-spare');
+   return note.storyFit&&note.w===width;
+  },lookup('story-spare').w);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(get(await state(),'story-spare'),resized);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await state(),initial);
+  const pullOutlet=async(id,destination)=>{
+   const handle=node(id).locator('.port.bottom');
+   await move(await centerOf(handle));
+   await page.mouse.down();
+   assert.equal(await frame.evaluate(()=>gesture?.type),'link','the outlet starts a connector at every level');
+   await move(destination);
+   await page.mouse.up();
+  };
+  for(const id of ['story-middle','story-light']){
+   await pullOutlet(id,await centerOf(node('story-spare')));
+   const linked=await state(),edge=linked.edges.at(-1);
+   assert.equal(linked.edges.length,initial.edges.length+1);
+   assert.deepEqual([edge.from,edge.fromSide,edge.to],[id,'bottom','story-spare']);
+   await parent('story-spare',null);
+   if(id==='story-light'){
+    await node(id).locator('h3').click({button:'right'});
+    await frame.getByRole('menuitem',{name:'移到上一级',exact:true}).click();
+    await parent(id,null);
+    await parent('story-wide',id);
+    assert.deepEqual((await state()).edges,linked.edges);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await state(),linked);
+   }
+   await page.keyboard.press('Control+z');
+   assert.deepEqual(await state(),initial);
+  }
+  await node('story-light').locator('h3').click({button:'right'});
+  await frame.getByRole('menuitem',{name:'在里面新建子 Part',exact:true}).click();
+  await frame.locator('#nameInput').fill('走廊里的脚步');
+  await frame.locator('#nameInput').press('Enter');
+  const thirdLevel=(await state()).nodes.find(n=>n.title==='走廊里的脚步');
+  assert.equal(thirdLevel.storyParent,'story-light');
+  await pullOutlet(thirdLevel.id,await centerOf(node('story-spare')));
+  assert.deepEqual((await state()).edges.slice(-1).map(e=>[e.from,e.fromSide,e.to]),[[thirdLevel.id,'bottom','story-spare']]);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await state(),initial);
+  const canvasRect=await frame.locator('#canvas').boundingBox();
+  await pullOutlet('story-middle',{x:canvasRect.x+canvasRect.width*.92,y:canvasRect.y+canvasRect.height*.8});
+  await frame.getByText('在这里新建关联卡',{exact:true}).click();
+  const withCard=await state(),createdCard=withCard.nodes.at(-1),createdLink=withCard.edges.at(-1);
+  assert.deepEqual([createdLink.from,createdLink.fromSide,createdLink.to],['story-middle','bottom',createdCard.id]);
+  assert.equal(createdCard.storyParent,undefined);
+  assert.equal(withCard.history,initial.history+1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await state(),initial);
+  console.log('Hover marks, manual card size, root and child outlets, linked free card and promotion verified with mouse input');
   assert.equal(initial.nodes.filter(n=>n.storyRole==='part'&&!n.storyParent).length,3);
   assert(lookup('story-quiet').w<110&&lookup('story-quiet').h<95);
   assert(lookup('story-long').w>lookup('story-quiet').w&&lookup('story-long').h>lookup('story-quiet').h);
@@ -753,6 +838,7 @@ async function run(){
     assert(await field.evaluate(el=>document.activeElement===el));
     const state=await snapshot(),created=state.nodes.at(-1);
     assert.equal(created.storyFit,true);
+    assert(created.w>=240&&created.h>=120,'a new blank card has room to write');
     assert.equal(created.storyParent,undefined);
     assert.equal(state.history,before.history+1);
     assert.deepEqual(state.nodes.slice(0,-1),before.nodes);
@@ -769,7 +855,10 @@ async function run(){
    assert.equal(await freeFrame.locator('#nodes .node.active #title').count(),0);
    await freePage.keyboard.press('Control+z');
    assert.deepEqual(await snapshot(),before);
-   const field=await openNew();
+   const field=await openNew(),blank=(await snapshot()).nodes.at(-1);
+   await field.fill('静');
+   const writing=(await snapshot()).nodes.at(-1);
+   assert.deepEqual([writing.w,writing.h],[blank.w,blank.h],'the sheet holds still under the caret');
    await field.fill('另一条线索');
    await freeFrame.locator('#nodes .node.active #body').fill('可以晚一点再决定放在哪。');
    await freeFrame.locator('#inlineDone').click();
@@ -783,6 +872,11 @@ async function run(){
    const saved=await(await fetch(url+'/api/boards/'+id)).json();
    assert.deepEqual(saved.nodes,result.nodes);
    assert.deepEqual(saved.edges,before.edges);
+   await freeFrame.locator('.story-tools summary').click();
+   await freeFrame.getByRole('button',{name:'新建灵感卡',exact:true}).click();
+   await freeFrame.locator('#nodes .node.active #title').fill('静');
+   await freeFrame.locator('#inlineDone').click();
+   await freeFrame.waitForFunction(()=>board.nodes.at(-1).title==='静'&&board.nodes.at(-1).w<110);
    await freePage.close();
   }
   console.log('New independent card starts clear of nearby notes with keyboard focus, a clean Undo and durable text at 320 and 1360 pixels');
