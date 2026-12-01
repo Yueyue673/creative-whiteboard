@@ -100,6 +100,42 @@ async function run(){
   assert.deepEqual((await state()).edges,initial.edges);
   await page.keyboard.press('Control+z');
   assert.deepEqual((await state()).nodes,initial.nodes);
+  const doorHeading=await point('story-door',.25),doorBox=await box('story-door');
+  await start('story-light');
+  await move(doorHeading);
+  const doorCue=await frame.locator('.story-nest-slot[data-story-target=story-door]').boundingBox();
+  assert(doorCue);
+  await move({x:doorCue.x+doorCue.width/2,y:doorBox.y+doorBox.height+12});
+  assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0,
+   'passing just below the middle of a sibling cannot turn a reorder into nesting');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await state(),initial);
+  // An imperfect diagonal still belongs to the sibling row, in either
+  // direction. The pointer does not need to stay on the text.
+  for(const [source,target,side,expectedOrder] of [
+   ['story-light','story-door',.78,1],['story-door','story-light',.22,0]
+  ]){
+   const header=await point(target,side),originalTarget=await box(target);
+   await start(source);
+   await move(header);
+   const cue=frame.locator('.story-nest-slot[data-story-target="'+target+'"]');
+   const hint=await cue.boundingBox();
+   assert(hint,'the target offers a way to deliberately nest');
+   const nearRow=originalTarget.y+originalTarget.height+12;
+   await move({x:header.x,y:nearRow});
+   assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0,
+    'a 12px dip just past the lower edge of a sibling cannot change ownership');
+   assert.match(await preview.textContent(),new RegExp('插在「.*」'+(expectedOrder?'后':'前')+'$'));
+   assert(!/^移到成片/.test(await preview.textContent()),'a dip near the sibling row must not promote the Part');
+   await page.mouse.up();
+   await parent(source,'story-middle');
+   const settled=await state();
+   assert.equal(get(settled,source).storyOrder,expectedOrder);
+   assert.deepEqual(settled.edges,initial.edges);
+   await page.keyboard.press('Control+z');
+   assert.deepEqual((await state()).nodes,initial.nodes);
+  }
   const relativePart=async(location,label)=>{
    const input=frame.locator('#dialog input');
    const camera=await frame.evaluate(()=>clone(view()));
@@ -122,7 +158,10 @@ async function run(){
   await frame.getByRole('menuitem',{name:'在前面新建 Part',exact:true}).click();
   await relativePart('before','进门之前');
   await node('story-door').locator('h3').click();
-  await menu('在后面新建 Part');
+  await frame.locator('.story-tools summary').click();
+  await frame.getByRole('button',{name:'在成片末尾新建 Part',exact:true}).waitFor({state:'visible'});
+  await frame.getByRole('group',{name:'门外的声音',exact:true})
+   .getByRole('button',{name:'在后面新建 Part',exact:true}).click();
   await relativePart('after','进门之后');
   await node('story-door').locator('h3').click({button:'right'});
   await frame.getByRole('menuitem',{name:'在里面新建子 Part',exact:true}).click();
@@ -378,6 +417,17 @@ async function run(){
    await sweep(b.x+b.width*.8);
    assert.match(await feedback.textContent(),/插在「过道」后/);
    assert.notEqual(await edgePath.getAttribute('d'),pathBefore);
+   if(narrow){
+    const projected=await titleRect('scene-b'),hint=await cue.boundingBox();
+    const dipsTo=b.y+b.height+12;
+    assert(hint.y>=projected.y+projected.height+16||hint.y+hint.height<=projected.y,
+     'the nesting cue leaves room for pointer drift at any zoom');
+    await sweep(b.x+b.width*.8,dipsTo);
+    assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0);
+    assert(!/^移到成片/.test(await feedback.textContent()));
+    await sweep(b.x+b.width*.8);
+    assert.match(await feedback.textContent(),/插在「过道」后/);
+   }
    if(!narrow){
     // Count calls in the real page script without stubbing the layout or renderer.
     const profiler=await peerPage.context().newCDPSession(peerPage);
@@ -424,6 +474,12 @@ async function run(){
    if(narrow){
     if(!split)assert(c.x+c.width/2>peerCanvas.x+peerCanvas.width,'the target center is intentionally outside the pane');
     await sweep(offer.x+offer.width/2,offer.y+offer.height/2);
+    assert.match(await feedback.textContent(),new RegExp('放入 '+longTitle));
+    await sweep(cOnScreen);
+    assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0,
+     'returning to the row backs out of nesting before release');
+    const reoffered=await cue.boundingBox();
+    await sweep(reoffered.x+reoffered.width/2,reoffered.y+reoffered.height/2);
     assert.match(await feedback.textContent(),new RegExp('放入 '+longTitle));
     if(process.env.STORY_PROOF)await peerPage.screenshot({path:process.env.STORY_PROOF+'-narrow-drop.png'});
     await peerPage.mouse.up();

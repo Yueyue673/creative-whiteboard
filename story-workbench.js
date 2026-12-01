@@ -2,6 +2,7 @@
  'use strict';
 
  const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,maximumDepth}=whiteboardStoryLayout;
+ const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
  const svgNS='http://www.w3.org/2000/svg';
@@ -206,7 +207,7 @@
 
  function partDrop(g,point){
   const {base}=g,offer=g.offer;
-  const slop=Math.min(10,4/view().z);
+  const {z}=view(),slop=Math.min(10,4/z);
   if(offer&&contains(offer.box,point,g.drop?.intent==='nest'?slop:0)){
    const children=base.children.get(offer.id)||[];
    return {parentId:offer.id,index:children.filter(isPart).length,intent:'nest',targetId:offer.id};
@@ -214,7 +215,7 @@
   if(offer&&g.drop?.intent==='order'){
    // Give a direct move from the heading to the named cue priority. A
    // horizontal move across neighboring headings can still change the slot.
-   const z=view().z,{entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
+   const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
    const progress=dy/travel;
    const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
    if(Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z)return g.drop;
@@ -226,6 +227,20 @@
   if(overHeading&&offer?.id===targetId)offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
   if(targetId===originalParent&&!overHeading)parentId=originalParent;
+  // Keep a slightly diagonal move in the current sibling row. A real
+  // heading on another level takes precedence over the row's extra margin.
+  const firstChoice=g.drop?.intent==='order'?g.drop.parentId:originalParent;
+  if(!overHeading){
+   for(const id of new Set([firstChoice,originalParent])){
+    const row=(id?base.children.get(id)||[]:base.roots).filter(isPart);
+    if(!row.length)continue;
+    const first=base.boxes.get(row[0].id),last=base.boxes.get(row.at(-1).id);
+    if(point.x<first.x-slop||point.x>last.x+last.w+slop||
+       point.y<first.y||point.y>first.y+whiteboardStoryLayout.heading+partOrderBuffer/z)continue;
+    parentId=id;
+    break;
+   }
+  }
   const peers=(parentId?base.children.get(parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
   const previous=g.drop?.intent==='order'&&g.drop.parentId===parentId?g.drop.index:-1;
   const index=peers.findIndex((peer,i)=>{
@@ -233,30 +248,38 @@
    return point.x<midpoint+(previous<0?0:i<previous?-slop:slop);
   });
   const position=index<0?peers.length:index;
+  const keepOffer=offer?.orderIndex===position&&firstChoice===parentId;
+  const cueTarget=overHeading?targetId:keepOffer?offer.id:null;
   const hovered=overHeading?peers.findIndex(peer=>peer.id===targetId):-1;
   const afterHovered=hovered>=0&&position===hovered+1;
   const neighbor=afterHovered?peers[hovered]:peers[position]||peers.at(-1);
   const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
-  return {parentId,index:position,intent:'order',targetId:overHeading?targetId:null,placement};
+  return {parentId,index:position,intent:'order',targetId:cueTarget,placement};
  }
  function storyControlBounds(){
   return [$('creationDock'),$('canvasTools'),tools].map(el=>el.getBoundingClientRect()).filter(r=>r.height);
  }
- function nestCueY(box,x,w,h){
+ function nestCueY(box,x,w,h,preview,g){
   const {x:panX,y:panY,z}=view(),rect=canvas.getBoundingClientRect();
   const left=rect.left+panX+x*z,right=left+w*z,top=rect.top+panY;
   const blockers=[...storyControlBounds(),dropStatus.getBoundingClientRect()]
    .filter(r=>r.height&&r.left<right&&r.right>left);
   const toWorld=y=>(y-top)/z;
   const start=toWorld(rect.top+4),end=toWorld(rect.bottom-4),gap=4/z;
-  const fits=y=>y>=start&&y+h<=end&&blockers.every(r=>y+h+gap<=toWorld(r.top)||y>=toWorld(r.bottom)+gap);
-  const below=box.y+box.h+gap,above=box.y-h-gap;
+  const rowBuffer=partOrderBuffer/z;
+  const headings=[...preview.numbers.keys()].filter(id=>!g.ids.has(id)).map(id=>preview.boxes.get(id))
+   .filter(heading=>heading.x<x+w&&heading.x+heading.w>x);
+  const fits=y=>y>=start&&y+h<=end&&
+   blockers.every(r=>y+h+gap<=toWorld(r.top)||y>=toWorld(r.bottom)+gap)&&
+   headings.every(r=>y+h+gap<=r.y||y>=r.y+whiteboardStoryLayout.heading+rowBuffer);
+  const below=box.y+box.h+rowBuffer,above=box.y-h-gap;
   if(fits(below))return below;
   if(fits(above))return above;
   const headingEnd=box.y+Math.min(box.h,whiteboardStoryLayout.heading);
   // A large Part may span most of a short pane. Keep its heading available
   // for insertion and choose the nearest clear band beside it.
-  return [headingEnd+gap,start,end-h,...blockers.flatMap(r=>[toWorld(r.top)-h-gap,toWorld(r.bottom)+gap])]
+  return [headingEnd+rowBuffer,start,end-h,...blockers.flatMap(r=>[toWorld(r.top)-h-gap,toWorld(r.bottom)+gap]),
+   ...headings.flatMap(r=>[r.y-h-gap,r.y+whiteboardStoryLayout.heading+rowBuffer])]
    .filter(y=>(y+h+gap<=box.y||y>=headingEnd+gap)&&fits(y))
    .sort((a,b)=>Math.abs(a-headingEnd)-Math.abs(b-headingEnd))[0];
  }
@@ -276,7 +299,7 @@
    const w=Math.min(rightEdge-leftEdge,Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
    const h=Math.max(22,24/z);
    const idealX=box.x+(box.w-w)/2;
-   const x=Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y=nestCueY(box,x,w,h);
+   const x=Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y=nestCueY(box,x,w,h,preview,g);
    if(y===undefined){
     g.offer=null;
     nestSlot.hidden=true;
@@ -577,16 +600,28 @@
    .map(([location,label])=>[label,()=>createFrame('part',{id,location})]);
  }
  window.whiteboardStory.partActions=partActions;
- const newPart=action('新建 Part',()=>createFrame('part'));
  const placementMenu=document.createElement('div');
  placementMenu.className='story-placement-actions';
+ placementMenu.setAttribute('role','group');
  placementMenu.hidden=true;
- newPart.after(placementMenu);
+ menu.append(placementMenu);
+ const newPart=action('新建 Part',()=>createFrame('part'));
  tools.addEventListener('toggle',()=>{
   if(!tools.open)return;
-  const actions=selected.size===1?partActions([...selected][0]):[];
+  const parts=board?.nodes.filter(isPart)||[];
+  const anchor=selected.size===1?parts.find(part=>selected.has(part.id)):null;
+  const actions=anchor?partActions(anchor.id):[];
+  newPart.textContent=parts.length?'在成片末尾新建 Part':'新建 Part';
   placementMenu.replaceChildren();
   placementMenu.hidden=!actions.length;
+  if(actions.length){
+   const reference=document.createElement('div');
+   reference.id='storyPlacementReference';
+   reference.className='story-placement-reference';
+   reference.textContent=anchor.title||'未命名 Part';
+   placementMenu.setAttribute('aria-labelledby',reference.id);
+   placementMenu.append(reference);
+  }else placementMenu.removeAttribute('aria-labelledby');
   for(const [label,run] of actions)action(label,run,placementMenu);
  });
  action('新建灵感卡',()=>{if(enabled())addNote(undefined,{storyFit:true})});
