@@ -20,7 +20,11 @@
 #nodes>.node[data-story-role="part"]>.port.bottom{left:calc(var(--story-outlet-inset) - 1px);top:calc(100% + var(--story-outlet-drop) + 1px)}
 /* Reserve the inside of a shallow heading for reordering, even in overview. */
 #nodes>.node[data-story-role="part"]>.port.top{clip-path:inset(0 0 35%)}
-#nodes>.node[data-story-role="part"]:not(.story-branched)::before{content:"";position:absolute;top:calc(100% + 1px);left:calc(var(--story-outlet-inset) - 1px);height:var(--story-outlet-drop);border-left:1px solid var(--archive-guide,#689b90);pointer-events:none}
+.part-excerpt{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:19px}
+.part-edit{position:absolute;right:3px;top:3px;padding:3px!important;width:23px;height:23px;color:var(--ui-muted);border:1px solid var(--ui-line);background:var(--ui-panel);border-radius:3px;opacity:0;pointer-events:none}
+.part-edit svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.node[data-story-role=part]:hover>.part-edit,.part-edit:focus-visible{opacity:1;pointer-events:auto}
+.canvas-gesture .node>.part-edit{visibility:hidden}
 #nodes>.node[data-story-role="part"]:hover>.port.bottom{opacity:1;pointer-events:auto}
 #nodes>.node.story-owned-card>.note-corner{display:none}
 #nodes>.node.story-card .edit-scroll{padding:8px 12px}
@@ -36,7 +40,7 @@
 .story-ownership-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .story-ownership-lines path{fill:none;stroke:#689b90;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .story-ownership-lines .story-stem{stroke-width:2}
-.story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-dasharray:3 3}
+.story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-linejoin:round}
 .story-ownership-lines .story-hub{fill:#78ada1}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
 .story-insert-guide{position:absolute;z-index:36;border-radius:2px;background:var(--archive-guide,#417a70);pointer-events:none}
@@ -60,6 +64,8 @@
  font:14px/1.7 Consolas,"Microsoft YaHei",monospace;color:var(--ui-text,#32342f);background:var(--ui-field,#fffdf7);padding:12px}
 #storyScripts button{white-space:nowrap;padding:4px 7px}
 @media(max-width:500px){#storyScripts{flex-basis:min(57%,250px);padding:5px;gap:5px}#storyScripts button{padding:4px}.story-tools{top:4px;left:4px}}
+.story-script-heading button svg,.story-script-picker button svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin:auto}
+.story-script-heading button,.story-script-picker button{min-width:30px;min-height:30px}
 
 
 /* Both surfaces keep their full reading width when the pane cannot fit two columns. */

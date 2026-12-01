@@ -295,6 +295,13 @@ function boardItemRow(type,id,name,sub){const searching=!!$('boardSearch').value
 renderFolders=function(){if(!$('boardContents'))return;const q=$('boardSearch').value.trim().toLowerCase(),path=ancestorBoardIds(folderSelected);$('boardCrumbs').innerHTML='<button data-bcrumb="">我的白板</button>'+path.map(f=>'<span>›</span><button data-bcrumb="'+esc(f.id)+'">'+esc(f.name)+'</button>').join('');$('boardUp').disabled=!folderSelected;$('folderTree').innerHTML='<div class="explorer-tree-row '+(!folderSelected?'current':'')+'" data-bfolder=""><span>▱ 我的白板</span></div>'+boardFolderTree();
  const folders=folderData.folders.filter(f=>q?f.name.toLowerCase().includes(q):f.parent===folderSelected);const boards=boardList.filter(b=>q?b.name.toLowerCase().includes(q):(b.folder||'')===folderSelected||(!folderSelected&&b.folder&&!folderData.folders.some(f=>f.id===b.folder)));
  $('boardContents').innerHTML=folders.map(f=>boardItemRow('folder',f.id,f.name,q?folderPath(f.parent):'文件夹')).join('')+boards.map(b=>boardItemRow('board',b.id,b.name,(q?(folderPath(b.folder)||'我的白板')+' · ':'')+b.count+' 块内容')).join('')||'<div class="explorer-empty">'+(q?'没有找到匹配内容':'这个文件夹还是空的。<br>可以新建白板，或将白板拖到这里。')+'</div>';$('boardLocationHint').textContent=q?'搜索所有白板与文件夹':(folders.length+' 个文件夹 · '+boards.length+' 张白板');
+ const listedById=new Map(boards.map(b=>[b.id,b]));
+ for(const row of $('boardContents').querySelectorAll('[data-entry-type=board]')){
+  const thumbnail=listedById.get(row.dataset.entryId)?.thumbnail;
+  if(!thumbnail?.startsWith('data:image/svg+xml;base64,'))continue;
+  const image=new Image();image.loading='lazy';image.alt='';image.className='explorer-miniature';image.src=thumbnail;
+  row.querySelector('.explorer-symbol').replaceChildren(image);
+ }
  $('manager').querySelectorAll('[data-bcrumb]').forEach(b=>b.onclick=()=>enterBoardFolder(b.dataset.bcrumb));$('manager').querySelectorAll('[data-btoggle]').forEach(b=>b.onclick=e=>{e.stopPropagation();boardExpanded.has(b.dataset.btoggle)?boardExpanded.delete(b.dataset.btoggle):boardExpanded.add(b.dataset.btoggle);renderFolders()});
  $('folderTree').querySelectorAll('[data-bfolder]').forEach(el=>{el.title=folderPath(el.dataset.bfolder)||'我的白板';el.onclick=()=>{const id=el.dataset.bfolder;enterBoardFolder(id);if(id){boardEntry={id,type:'folder'};updateBoardSelection()}};wireBoardDrop(el,()=>el.dataset.bfolder);el.ondragstart=e=>{if(!el.dataset.bfolder)return;e.dataTransfer.setData('application/x-creative-folder',el.dataset.bfolder);e.stopPropagation()}});
  // A deliberate touch opens the project; mouse selection and dragging keep their existing meaning.
@@ -1298,7 +1305,27 @@ function naturalConnectorSides(a,b,from=null,to=null){
  return best;
 }
 function connectorCurve(p,q,from,to){const va=connectorVectors[from],vb=connectorVectors[to],distance=Math.hypot(q.x-p.x,q.y-p.y),pull=Math.min(150,Math.max(24,distance*.42));const c1={x:p.x+va.x*pull,y:p.y+va.y*pull},c2={x:q.x+vb.x*pull,y:q.y+vb.y*pull};return {path:'M '+p.x+' '+p.y+' C '+c1.x+' '+c1.y+', '+c2.x+' '+c2.y+', '+q.x+' '+q.y,mid:{x:(p.x+3*c1.x+3*c2.x+q.x)/8,y:(p.y+3*c1.y+3*c2.y+q.y)/8}}}
-function connectorTarget(point,sourceId){return withConnectorGeometry(()=>{const radius=20/view().z;let best=null;for(const n of board.nodes){if(n.id===sourceId)continue;const b=connectorBounds(n),inside=point.x>=b.x&&point.x<=b.x+b.w&&point.y>=b.y&&point.y<=b.y+b.h;for(const side of connectorSides){const p=anchor(n,side),distance=Math.hypot(point.x-p.x,point.y-p.y);if(distance>radius&&!inside)continue;const score=distance+(n.type==='frame'?10000:0);if(!best||score<best.score)best={id:n.id,side,point:p,score}}}return best})}
+function connectorTarget(point,sourceId){
+ return withConnectorGeometry(()=>{
+  const camera=view(),r=canvas.getBoundingClientRect(),radius=20/camera.z;
+  const hit=document.elementFromPoint(r.left+camera.x+point.x*camera.z,r.top+camera.y+point.y*camera.z);
+  const surface=hit?.closest('#nodes>.node'),direct=surface?.dataset.id,port=hit?.closest('[data-port]')?.dataset.port;
+  let best=null;
+  for(const node of board.nodes){
+   if(node.id===sourceId)continue;
+   const box=connectorBounds(node),inside=point.x>=box.x&&point.x<=box.x+box.w&&point.y>=box.y&&point.y<=box.y+box.h;
+   for(const side of connectorSides){
+    const at=anchor(node,side),distance=Math.hypot(point.x-at.x,point.y-at.y);
+    if(node.id===direct&&port===side)return {id:node.id,side,point:at,score:0};
+    if(distance>radius&&!inside)continue;
+    const priority=node.id===direct&&inside?0:node.type==='frame'?2:1;
+    if(!best||priority<best.priority||priority===best.priority&&distance<best.score)
+     best={id:node.id,side,point:at,priority,score:distance};
+   }
+  }
+  return best;
+ });
+}
 function clearConnectorHints(){document.querySelectorAll('.connector-target,.connector-snap').forEach(el=>el.classList.remove('connector-target','connector-snap'))}
 const connectorLabelLayouts=new WeakMap(),connectorLabelMeasure=document.createElement('canvas').getContext('2d');
 const connectorLabelSegments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;

@@ -75,7 +75,8 @@
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
-   ownershipPath(group,'story-trunk','M '+joint.x+' '+joint.y+' H '+trunkX+' M '+trunkX+' '+minY+' V '+maxY);
+   if(targets.length)ownershipPath(group,'story-trunk','M '+joint.x+' '+joint.y+' H '+trunkX+' M '+trunkX+' '+minY+' V '+maxY);
+   else group.querySelector('.story-trunk')?.remove();
    let hub=group.querySelector('.story-hub');
    if(!hub){hub=svg('circle');hub.classList.add('story-hub');hub.setAttribute('r','3.25');group.append(hub)}
    hub.setAttribute('cx',joint.x);
@@ -101,10 +102,19 @@
     const depth=index.split('.').length;
     el.style.setProperty('--story-depth',depth);
     el.classList.toggle('story-root',depth===1);
-    el.classList.toggle('story-branched',!!result.children.get(el.dataset.id)?.some(n=>!role(n)&&n.type!=='frame'));
+    let excerpt=el.querySelector('.part-excerpt');
+    if(node.body?.trim()){
+     if(!excerpt){excerpt=document.createElement('p');excerpt.className='part-excerpt';title?.after(excerpt)}
+     if(excerpt.textContent!==node.body)excerpt.textContent=node.body;
+    }else excerpt?.remove();
     const socket=el.querySelector(':scope > .port.bottom');
     if(socket)socket.title='从此处拖出连线';
     if(title)title.dataset.storyNumber=index;
+    if(enabled()&&!el.querySelector('.part-edit')){
+     const edit=document.createElement('button');edit.type='button';edit.className='part-edit inline-ui';
+     edit.setAttribute('aria-label','编辑段落');edit.title='编辑段落';edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 10-10 4 4L9 19l-5 1zM13 7l4 4"/></svg>';
+     edit.onclick=event=>{event.stopPropagation();editPart(node.id)};el.append(edit);
+    }
    }
   }
  }
@@ -250,10 +260,14 @@
    const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
    if(Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z)return g.drop;
   }
-  const target=[...base.boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
+  const hit=boxes=>[...boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
    .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
+  const target=hit(base.boxes)||(g.preview&&hit(g.preview.boxes));
   const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
   const overHeading=target&&point.y<target[1].y+whiteboardStoryLayout.heading;
+  if(target&&!overHeading&&targetId!==originalParent&&admissible(g,base.byId.get(targetId))){
+   return {parentId:targetId,index:(base.children.get(targetId)||[]).filter(isPart).length,intent:'nest',targetId};
+  }
   if(overHeading&&offer?.id===targetId)offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
   if(targetId===originalParent&&!overHeading)parentId=originalParent;
@@ -317,7 +331,10 @@
   };
   // Keep the drop available on a crowded canvas, and prefer a nearby band
   // where the card titles and relationship labels remain readable.
-  return findClearBand([...required,...readableText])??findClearBand(required);
+  const clear=findClearBand([...required,...readableText])??findClearBand(required);
+  if(clear!==undefined)return clear;
+  const fallback=Math.max(start,Math.min(end-h,headingEnd+gap));
+  return controls.some(b=>fallback<b.end&&fallback+h>b.start)?undefined:fallback;
  }
  function showNestSlot(g,preview){
   const id=g.drop?.targetId,target=g.base.byId.get(id),box=preview.boxes.get(id);
@@ -441,6 +458,7 @@
   if(gesture?.type!=='story')return pointerMove.call(this,event);
   if(event.pointerId===gesture.pointerId)updateDrag(gesture,worldPoint(event.clientX,event.clientY));
  };
+ let lastPartTap=null;
  const finish=endGesture;
  endGesture=function(event,cancel=false){
   if(!cancel&&gesture?.storySocketStart&&event?.type==='pointerup'){
@@ -489,6 +507,12 @@
    }
   }
   if(g.changed)render();
+  if(!cancel&&!g.changed&&isPart(g.node)&&enabled()&&event?.type==='pointerup'){
+   const tap={node:g.node,time:event.timeStamp,x:event.clientX,y:event.clientY};
+   if(lastPartTap?.node===tap.node&&tap.time-lastPartTap.time<500&&Math.hypot(tap.x-lastPartTap.x,tap.y-lastPartTap.y)<5){
+    lastPartTap=null;editPart(g.node.id);
+   }else lastPartTap=tap;
+  }else lastPartTap=null;
  };
 
  const previousGroup=groupOf;
@@ -699,7 +723,7 @@
   const row=partRow(id);
   if(!row)return [];
   const owner=board,run=action=>()=>{if(board===owner)action()};
-  const moves=[];
+  const moves=[['编辑段落',run(()=>editPart(id))]];
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
@@ -709,6 +733,24 @@
   return [...moves,...inserts];
  }
  window.whiteboardStory.partActions=partActions;
+ // Pointer capture delivers the trailing native double-click to the canvas,
+ // even though the second release just opened the Part editor.
+ canvas.addEventListener('dblclick',event=>{
+  if($('dialog').open&&$('partBody')){event.preventDefault();event.stopImmediatePropagation()}
+ },true);
+ function editPart(id){
+  const owner=board,node=board.nodes.find(n=>n.id===id);
+  if(!enabled()||!isPart(node))return;
+  showDialog('<h2>编辑段落</h2><label for="partName">名称</label><input id="partName" maxlength="120"><label for="partBody">正文</label><textarea id="partBody" rows="7"></textarea>',[
+   ['取消',()=>$('dialog').close()],['保存',()=>{
+    if(!enabled()||board!==owner||!board.nodes.includes(node))return;
+    const name=$('partName').value.trim()||node.title,text=$('partBody').value;
+    if(name!==node.title||text!==(node.body||'')){undoPoint();node.title=name;node.body=text;render();change()}
+    $('dialog').close();
+   }]
+  ]);
+  $('partName').value=node.title||'';$('partBody').value=node.body||'';$('partBody').focus();
+ }
  const placementMenu=document.createElement('div');
  placementMenu.className='story-placement-actions';
  placementMenu.setAttribute('role','group');

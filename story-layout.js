@@ -44,9 +44,10 @@
    const cards=children.filter(child=>!role(child));
    const parts=children.filter(child=>role(child)).map(part);
    const childrenWidth=sumWidth(parts),ownWidth=cards.length?maxWidth(cards)+gutter:0;
-   const w=Math.max(titleWidth(node)+2*inset,112,childrenWidth+ownWidth+(childrenWidth&&ownWidth?gap:0)+2*inset);
-   const h=heading+(parts.length?inset+parts.reduce((max,child)=>Math.max(max,child.h),0):0);
-   return {node,parts,cards,childrenWidth,w,h};
+   const hasText=Boolean(node.body?.trim()),header=heading+(hasText?48:0);
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:112,childrenWidth+ownWidth+(childrenWidth&&ownWidth?gap:0)+2*inset);
+   const h=header+(parts.length?inset+parts.reduce((max,child)=>Math.max(max,child.h),0):0);
+   return {node,parts,cards,childrenWidth,w,h,header};
   }
 
   function stack(cards,x,y){
@@ -63,7 +64,7 @@
    numbers.set(entry.node.id,number);
    let childX=x+inset;
    entry.parts.forEach((child,i)=>{
-    placePart(child,childX,y+heading,number+'.'+(i+1),deckBottom);
+    placePart(child,childX,y+entry.header,number+'.'+(i+1),deckBottom);
     childX+=child.w+gap;
    });
    stack(entry.cards,x+inset+entry.childrenWidth+(entry.parts.length?gap:0)+gutter,deckBottom+38);
@@ -109,12 +110,13 @@
  function outlet(box){return {x:box.x+outletInset,y:box.y+box.h+outletDrop}}
  function branches(tree,boxes){
   const groups=[];
-  for(const [id,children] of tree.children){
-   if(role(tree.byId.get(id))!=='part')continue;
+  for(const id of tree.numbers.keys()){
+   const children=tree.children.get(id)||[];
    const part=boxes.get(id),cards=children.filter(child=>child.type!=='frame')
     .map(child=>({id:child.id,box:boxes.get(child.id)})).filter(card=>card.box);
-   if(!part||!cards.length)continue;
+   if(!part)continue;
    const joint=outlet(part),source={x:joint.x,y:part.y+part.h};
+   if(!cards.length){groups.push({id,source,joint,targets:[]});continue}
    const lane=tree.boxes.get(cards[0].id),settledPart=tree.boxes.get(id);
    const trunkX=lane.x+part.x-settledPart.x-13;
    const targets=cards.map(({id,box})=>({id,x:box.x,y:box.y+Math.min(25,box.h/2)}));
