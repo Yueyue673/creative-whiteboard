@@ -64,6 +64,7 @@ async function run(){
    const area=await offer.boundingBox();
    await move({x:area.x+area.width/2,y:area.y+area.height/2});
    assert.equal(await offer.evaluate(el=>el.classList.contains('is-active')),true);
+   assert.equal(await frame.locator('.story-insert-guide:visible').count(),0);
   };
   await menu('放入创作样例');
   await frame.waitForFunction(()=>board.nodes.some(n=>n.id==='story-quiet'&&n.w<110)&&[...document.querySelectorAll('.story-auto img')].every(img=>img.naturalWidth));
@@ -618,6 +619,88 @@ async function run(){
    await peerPage.close();
   }
   console.log('Three siblings: continuous insertion cues and undo verified at 1360, in a 420-wide split pane, and at 320 pixels');
+
+  const denseParts=[
+   triplePart('dense-root','第二幕',0),
+   triplePart('dense-a','窗',0,'dense-root'),
+   triplePart('dense-b','从声音认出走廊后面的房间',1,'dense-root'),
+   triplePart('dense-inner','回望',0,'dense-b'),
+   triplePart('dense-c','尾声之前',2,'dense-root')
+  ];
+  const denseImage=await page.evaluate(()=>{
+   const drawing=document.createElement('canvas');
+   drawing.width=160;drawing.height=84;
+   const brush=drawing.getContext('2d');
+   brush.fillStyle='#354a40';brush.fillRect(0,0,160,84);
+   brush.fillStyle='#eee1b6';brush.fillRect(47,12,62,60);
+   brush.fillStyle='#354a40';brush.fillRect(76,12,4,60);
+   return drawing.toDataURL();
+  });
+  const denseCards=[
+   {...tripleCard('画面','dense-a',180),type:'image',image:denseImage,h:154,body:''},
+   {...tripleCard('声音','dense-inner',140),body:'她听见窗帘轻微的一响。那一声延续到没有画面的地方。'},
+   tripleCard('静','dense-c',72)
+  ];
+  const denseEdges=[{id:'dense-return',from:'画面',to:'声音',label:'听见后再看见'}];
+  await fixture('dense-story',{...empty,nodes:[...denseParts,...denseCards],edges:denseEdges,
+   storyOrigin:{x:0,y:0},view:{x:237,y:166,z:.48}});
+  const densePage=await browser.newPage({viewport:{width:840,height:650},reducedMotion:'reduce'});
+  await densePage.addInitScript(()=>{
+   if(localStorage.getItem('creative-appearance-v1')===null)
+    localStorage.setItem('creative-appearance-v1',JSON.stringify({preset:'archive-paper'}));
+  });
+  await densePage.goto(url+'/?board=dense-story');
+  await densePage.waitForFunction(()=>pane(current())?.state()?.boardId==='dense-story'&&pane(current())?.state()?.loading===false);
+  const denseFrame=await(await densePage.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  await densePage.locator('#splitToggle').click();
+  await denseFrame.waitForFunction(()=>canvas.clientWidth===420&&document.documentElement.dataset.appearance==='archive-paper');
+  const densePart=id=>denseFrame.locator('#nodes > .node[data-id="'+id+'"]');
+  const denseFeedback=denseFrame.locator('.story-drop-status');
+  const densePath=denseFrame.locator('[data-edge=dense-return] .connector-line');
+  await denseFrame.waitForFunction(()=>[...document.querySelectorAll('[data-id="画面"] img')].some(img=>img.naturalWidth===160));
+  const beforeDensePath=await densePath.getAttribute('d');
+  const denseBefore=await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length}));
+  const denseSource=await densePart('dense-a').boundingBox(),denseTarget=await densePart('dense-b').boundingBox();
+  await densePage.mouse.move(denseSource.x+denseSource.width*.57,denseSource.y+9);
+  await densePage.mouse.down();
+  await densePage.mouse.move(denseTarget.x+denseTarget.width*.60,denseTarget.y+9,{steps:12});
+  assert.match(await denseFeedback.textContent(),/插在「从声音认出走廊后面的房间」后/);
+  assert.notEqual(await densePath.getAttribute('d'),beforeDensePath);
+  if(process.env.STORY_PROOF)await densePage.screenshot({path:process.env.STORY_PROOF+'-dense-part.png'});
+  const geometry=await denseFrame.evaluate(()=>{
+   const guide=document.querySelector('.story-insert-guide'),stripe=guide.getBoundingClientRect();
+   const lifted=document.querySelector('.story-dragged[data-id=dense-a]'),moving=lifted.getBoundingClientRect();
+   const x=stripe.left+stripe.width/2,y=moving.top+moving.height/2;
+   // Remove hit-test transparency briefly to check the painted stacking.
+   guide.style.pointerEvents=lifted.style.pointerEvents='auto';
+   try{
+    return {width:stripe.width,overlap:x>moving.left&&x<moving.right,front:document.elementFromPoint(x,y)===guide};
+   }finally{
+    guide.style.pointerEvents=lifted.style.pointerEvents='';
+   }
+  });
+  assert(geometry.overlap,'the lifted Part covers the same point as the insertion guide');
+  assert(geometry.width>=2.9&&geometry.front,'the insertion line stays legible and in front of the lifted Part');
+  await densePage.keyboard.press('Escape');
+  await densePage.mouse.up();
+  assert.equal(await denseFrame.locator('.story-insert-guide:visible').count(),0);
+  assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
+  assert.equal(await densePath.getAttribute('d'),beforeDensePath);
+  await densePart('dense-b').locator('h3').click();
+  await denseFrame.locator('.story-tools summary').click();
+  const insertActions=denseFrame.getByRole('group',{name:'从声音认出走廊后面的房间',exact:true});
+  await insertActions.getByRole('button',{name:'在后面新建 Part',exact:true}).click();
+  await denseFrame.locator('#nameInput').fill('灯灭');
+  await denseFrame.locator('#nameInput').press('Enter');
+  assert(await denseFrame.evaluate(()=>{
+   const part=board.nodes.find(node=>node.title==='灯灭');
+   return part?.storyParent==='dense-root'&&part.storyOrder===2;
+  }));
+  assert.deepEqual(await denseFrame.evaluate(()=>clone(board.edges)),denseEdges);
+  await densePage.keyboard.press('Control+z');
+  assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
+  await densePage.close();
+  console.log('Dense archive layout at 48%: visible insertion line above moving paper, live relationship, cancellation and relative insertion verified');
 
   const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
   for(const width of [320,1360]){

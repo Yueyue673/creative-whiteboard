@@ -14,6 +14,11 @@
  marker.className='story-drop-slot';
  marker.hidden=true;
  world.append(marker);
+ const insertionGuide=document.createElement('div');
+ insertionGuide.className='story-insert-guide';
+ insertionGuide.hidden=true;
+ insertionGuide.setAttribute('aria-hidden','true');
+ world.append(insertionGuide);
  const nestSlot=document.createElement('div');
  nestSlot.className='story-nest-slot';
  nestSlot.hidden=true;
@@ -180,9 +185,15 @@
   for(const el of host.children)el.classList.toggle('story-drop-target',el.dataset.id===targetId);
  }
  function clearDrop(){
-  dropStatus.hidden=marker.hidden=nestSlot.hidden=true;
-  marker.classList.remove('story-insertion');
+  dropStatus.hidden=marker.hidden=insertionGuide.hidden=nestSlot.hidden=true;
   for(const el of host.children)el.classList.remove('story-drop-target','story-dragged');
+ }
+ function showInsertionGuide(box){
+  insertionGuide.hidden=!box;
+  if(!box)return;
+  const pixel=1/view().z;
+  setRect(insertionGuide,{x:box.x-5*pixel,y:box.y-3*pixel,w:3*pixel,
+   h:Math.min(box.h,whiteboardStoryLayout.heading)+6*pixel});
  }
 
  function admissible(g,parent){
@@ -367,7 +378,7 @@
   const order=preview.numbers.get(g.node.id);
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
-  marker.classList.toggle('story-insertion',inserting);
+  showInsertionGuide(inserting?landing:null);
   const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
    '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);

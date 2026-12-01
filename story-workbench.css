@@ -33,7 +33,7 @@
 .story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-dasharray:3 3}
 .story-ownership-lines .story-hub{fill:#78ada1}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
-.story-drop-slot.story-insertion::before{content:"";position:absolute;inset:-4px auto -4px -6px;width:3px;border-radius:2px;background:var(--archive-guide,#417a70)}
+.story-insert-guide{position:absolute;z-index:36;border-radius:2px;background:var(--archive-guide,#417a70);pointer-events:none}
 .story-nest-slot{position:absolute;z-index:37;box-sizing:border-box;align-content:center;padding:0 5px;overflow:hidden;text-overflow:ellipsis;text-align:center;
  border:1px solid var(--archive-guide,#417a70);border-radius:5px;background:var(--ui-panel,#fbfaf6);
  color:var(--ui-text,#262d2f);font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none}
