@@ -119,6 +119,81 @@ function showDialog(body,actions){finishDialogSession();$('dialogBody').innerHTM
 function askName(title,value,done){showDialog('<h2>'+esc(title)+'</h2><input id="nameInput" aria-label="名称" value="'+esc(value)+'">',[['取消',()=>$('dialog').close()],['确定',()=>{const name=$('nameInput').value.trim();if(!name)return;$('dialog').close();done(name)}]]);$('nameInput').focus();$('nameInput').select()}
 async function api(path,options={}){const r=await fetch(path,options);if(!r.ok){const d=await r.json().catch(()=>({error:'连接失败'}));const e=Error(d.error);e.code=r.status;throw e}return r}
 function undoPoint(){if(typeof tableAxisIds==='function')for(const n of board.nodes)if(n.type==='table')tableAxisIds(n);history.push(snapshotHistoryBoard(board));if(history.length>70)history.shift();future=[];updateButtons()}
+// Carry only the changes needed to redo an edit across a refresh in this pane.
+// The hosted bridge already isolates sessionStorage by both account and workspace.
+const redoSession=(()=>{
+ const tabId=new URLSearchParams(location.search).get('tabId')||'standalone';
+ const key='creative-board-refresh-redo:'+tabId,limit=512*1024;
+ function changes(before,after,path,operations){
+  if(before===after)return;
+  if(before&&after&&typeof before==='object'&&typeof after==='object'&&Array.isArray(before)===Array.isArray(after)){
+   if(!Array.isArray(before))for(const name of Object.keys(before)){
+    if(!Object.hasOwn(after,name))operations.push([path.concat(name)]);
+   }
+   for(const name of Object.keys(after))changes(Object.hasOwn(before,name)?before[name]:undefined,after[name],path.concat(name),operations);
+   if(Array.isArray(after)&&before.length>after.length)operations.push([path.concat('length'),after.length]);
+   return;
+  }
+  operations.push([path,after]);
+ }
+ function remember(){
+  try{
+   sessionStorage.removeItem(key);
+   if(!future.length||!board||!etag||etag==='new'||dirty||contentDirty||savePromise||loading||blocked||loadError||window.whiteboardHosted?.paused||window.whiteboardHosted?.role==='viewer')return;
+   const steps=[];
+   let previous=snapshotHistoryBoard(board),remaining=limit;
+   for(let i=future.length-1;i>=0;i--){
+    const operations=[];
+    changes(previous,future[i],[],operations);
+    let stringBudget=remaining;
+    const size=JSON.stringify(operations,(_key,value)=>{
+     if(typeof value==='string'&&(stringBudget-=value.length)<0)throw RangeError('Redo exceeds session budget');
+     return value;
+    }).length;
+    remaining-=size;
+    if(remaining<0)return;
+    steps.push(operations);previous=future[i];
+   }
+   const record=JSON.stringify({boardId,etag,steps});
+   if(record.length<=limit)sessionStorage.setItem(key,record);
+  }catch{/* Unavailable or full session storage never changes document saving. */}
+ }
+ function restore(){
+  try{
+   const raw=sessionStorage.getItem(key);
+   if(!raw)return [];
+   sessionStorage.removeItem(key);
+   if(raw.length>limit||window.whiteboardHosted?.paused||window.whiteboardHosted?.role==='viewer')return [];
+   const {boardId:id,etag:version,steps}=JSON.parse(raw);
+   if(id!==boardId||!etag||etag!==version||!Array.isArray(steps)||steps.length>70)return [];
+   const restored=[];
+   let previous=board;
+   for(const operations of steps){
+    const next=snapshotHistoryBoard(previous);
+    for(const [path,...values] of operations){
+     if(!Array.isArray(path)||!path.length||!path.every(name=>typeof name==='string')||values.length>1)throw Error('Invalid redo path');
+     let target=next;
+     for(const name of path.slice(0,-1)){
+      if(!Object.hasOwn(target,name))throw Error('Missing redo target');
+      target=target[name];
+     }
+     const name=path.at(-1);
+     if(!values.length)delete target[name];
+     else if(Array.isArray(target)){
+      const value=values[0];
+      if(name==='length'&&Number.isInteger(value)&&value>=0&&value<=target.length)target.length=value;
+      else if(String(Number(name))===name&&Number.isInteger(Number(name))&&Number(name)>=0&&Number(name)<=target.length)target[name]=value;
+      else throw Error('Invalid redo array change');
+     }else Object.defineProperty(target,name,{value:values[0],writable:true,configurable:true,enumerable:true});
+    }
+    restored.push(next);previous=next;
+   }
+   return restored.reverse();
+  }catch{return []}
+ }
+ window.addEventListener('pagehide',event=>{if(!event.persisted)remember()});
+ return {restore};
+})();
 const contentEditSessions=new WeakMap();
 function bindContentInput(field,readValue,writeValue,parse=value=>value){let session=contentEditSessions.get(field);if(!session){session={checkpoint:null};contentEditSessions.set(field,session);field.addEventListener('focus',()=>session.checkpoint=null)}field.oninput=()=>{const value=parse(field.value);if(JSON.stringify(value)===JSON.stringify(readValue()))return;if(!session.checkpoint||history.at(-1)!==session.checkpoint){undoPoint();session.checkpoint=history.at(-1)}writeValue(value)}}
 function updateButtons(){$('undo').disabled=!history.length;$('redo').disabled=!future.length}
@@ -167,8 +242,9 @@ async function loadBoard(id,options={}){
   const response=await api('/api/boards/'+id),value=await response.json();
   if(generation!==loadGeneration)return false;
   if(!value||!Array.isArray(value.nodes)||!Array.isArray(value.edges)||!value.view||typeof value.name!=='string')throw Error('这份白板文件的内容不完整，暂时无法读取。');
-  clearSaveRecovery();board=value;boardId=id;etag=response.headers.get('ETag');dirty=blocked=contentDirty=savingContent=false;saveError='';contentRevision++;
-  selected.clear();edgeId=null;history=[];future=[];editorId=null;$('editor').hidden=true;$('notice').hidden=true;
+  const version=response.headers.get('ETag'),sameRevision=!options.discardCurrent&&id===boardId&&version&&version===etag;
+  clearSaveRecovery();board=value;boardId=id;etag=version;dirty=blocked=contentDirty=savingContent=false;saveError='';contentRevision++;
+  selected.clear();edgeId=null;history=[];if(!sameRevision)future=redoSession.restore();editorId=null;$('editor').hidden=true;$('notice').hidden=true;
   localStorage.setItem('creative-board-last',id);sessionStorage.setItem('creative-board-window',id);
   if(new URLSearchParams(location.search).has('board')){const url=new URL(location.href);url.searchParams.set('board',id);window.history.replaceState(null,'',url)}
   render();$('status').textContent='已保存到本机';
