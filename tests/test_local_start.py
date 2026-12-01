@@ -160,7 +160,7 @@ class LocalStartTests(unittest.TestCase):
     def launch_windows_entry(self):
         program = self.root / "Given app with spaces"
         program.mkdir()
-        for name in ["server.py", "app_paths.py", "assets.py", "workflow_backend.py",
+        for name in ["server.py", "app_paths.py", "board_schema.py", "assets.py", "workflow_backend.py",
                      "ai_context.py", "library_folders.py", "library_usage.py", "index.html", "启动白板.cmd"]:
             shutil.copyfile(PROJECT / name, program / name)
         env = fixture_env(self.data, self.port, self.hooks, self.open_log, self.identity, lifetime=12)
