@@ -23,6 +23,8 @@ async function exerciseMotion(browser,base,sample,mode) {
     const current=()=>frame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
     const original=await current();
     const first=await find('first').boundingBox(), second=await find('second').boundingBox();
+    const frameOrigin=await(await frame.frameElement()).boundingBox();
+    const firstY=first.y-frameOrigin.y,secondY=second.y-frameOrigin.y;
 
     // Sample the painted boxes and SVG endpoints in the same animation frame.
     // The paths are converted into screen coordinates, including CSS transforms.
@@ -57,14 +59,15 @@ async function exerciseMotion(browser,base,sample,mode) {
       },stop(){cancelAnimationFrame(token)}};
     });
     const begin=async()=>{
-      await page.mouse.move(first.x+first.width*.36,first.y+16);
+      await page.mouse.move(first.x+first.width*.36,first.y+first.height*.38);
       await page.mouse.down();
+      assert.equal(await frame.evaluate(()=>gesture?.type),'story');
       await frame.evaluate(()=>storyMotionProbe.arm());
       await page.mouse.move(second.x+second.width*.14,second.y+second.height*.84);
     };
     const trace=()=>frame.evaluate(()=>({frames:storyMotionProbe.frames,base:storyMotionProbe.original}));
     const same=(x,y)=>Math.abs(x-y)<=.75;
-    const between=y=>y>first.y+1&&y<second.y-1;
+    const between=y=>y>firstY+1&&y<secondY-1;
     const checkAnchors=({frames,base})=>{
       const deviation=Math.max(...frames.flatMap(row=>row.offsets.map((offset,i)=>Math.abs(offset-base.offsets[i]))));
       assert(deviation<=1.25,'a painted connector detached by '+deviation.toFixed(2)+' CSS pixels');
@@ -73,9 +76,9 @@ async function exerciseMotion(browser,base,sample,mode) {
     await begin();
     await frame.waitForFunction(()=>storyMotionProbe.frames?.at(-1)?.ms>=240);
     const full=await trace();
-    const moved=full.frames.filter(row=>!same(row.y,second.y));
+    const moved=full.frames.filter(row=>!same(row.y,secondY));
     const intermediate=moved.filter(row=>between(row.y));
-    assert(moved.length&&same(moved.at(-1).y,first.y),'neighbour settles while the pointer stays held');
+    assert(moved.length&&same(moved.at(-1).y,firstY),'neighbour settles while the pointer stays held');
     const deviation=checkAnchors(full);
     if(mode==='reduce'){
       assert.equal(intermediate.length,0,'reduced motion should settle on the first painted change');
@@ -94,7 +97,7 @@ async function exerciseMotion(browser,base,sample,mode) {
       await frame.waitForFunction(([top,bottom])=>{
         const y=storyMotionProbe.sample().y;
         return y>top+1&&y<bottom-1;
-      },[first.y,second.y],{timeout:1300,polling:'raf'});
+      },[firstY,secondY],{timeout:1300,polling:'raf'});
       await page.keyboard.press('Escape');
       assert(between(await frame.evaluate(()=>storyMotionProbe.whenEscaped)),'Escape arrived before the animation finished');
       assert(same((await find('second').boundingBox()).y,second.y),'Escape restores the actual rectangle immediately');

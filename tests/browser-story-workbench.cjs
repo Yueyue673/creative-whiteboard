@@ -63,7 +63,8 @@ async function run(){
    await offer.waitFor({state:'visible'});
    const area=await offer.boundingBox();
    await move({x:area.x+area.width/2,y:area.y+area.height/2});
-   assert.equal(await offer.evaluate(el=>el.classList.contains('is-active')),true);
+   assert.equal(await frame.evaluate(id=>gesture?.drop?.intent==='nest'&&gesture.drop.parentId===id,id),true,
+    JSON.stringify(await frame.evaluate(()=>({point:gesture?.point,drop:gesture?.drop,offer:gesture?.offer}))));
    assert.equal(await frame.locator('.story-insert-guide:visible').count(),0);
   };
   await menu('放入创作样例');
@@ -323,11 +324,21 @@ async function run(){
   for(let i=0;i<5;i++)await frame.locator('#minus').click();
   assert((await frame.evaluate(()=>view().z))<.55);
   const smallEnd=await point('story-end');
+  const smallSource=await point('story-light',.32,16);
   await start('story-light');
+  assert.equal(await frame.evaluate(()=>gesture?.type),'story',JSON.stringify({
+   smallSource,hit:await node('story-light').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return document.elementsFromPoint(r.x+r.width*.32,r.y+Math.min(16,r.height/2)).slice(0,6).map(e=>[e.className?.baseVal??e.className,e.dataset.id]);
+   })
+  }));
   await move(smallEnd);
   await move(await point('story-end'));
   assert.match(await preview.textContent(),/插在/);
   const smallOffer=frame.locator('.story-nest-slot:visible');
+  assert(await smallOffer.isVisible(),JSON.stringify(await frame.evaluate(()=>({
+   z:view().z,point:gesture?.point,drop:gesture?.drop,offer:gesture?.offer,boxes:gesture?.preview&&[...gesture.preview.boxes]
+  }))));
   const smallArea=await smallOffer.boundingBox();
   assert(smallArea.height>=23&&smallArea.width>=56);
   await move({x:smallArea.x+smallArea.width/2,y:smallArea.y+smallArea.height/2});
@@ -496,7 +507,7 @@ async function run(){
   assert.deepEqual(errors,[]);
   console.log('Existing note remains editable and saves without changing the other split pane');
 
-  // Exercise one continuous pointer gesture across three siblings, including
+  // Exercise one continuous pointer gesture across three top-level Parts, including
   // a narrow pane in which the third Part is only partly on screen.
   const triplePart=(id,title,storyOrder,storyParent)=>({id,type:'frame',storyRole:'part',title,storyOrder,storyParent,x:0,y:0,w:112,h:42});
   const tripleCard=(id,storyParent,w)=>({id,type:'note',title:id,storyParent,x:0,y:0,w,h:100,body:'给定内容',sizeMode:'manual'});
@@ -505,9 +516,8 @@ async function run(){
    const id='three-'+width;
    const narrow=width<=420,split=width===420;
    const original=[
-    triplePart('sequence-root','连续编排',0),
-    triplePart('scene-a','开门',0,'sequence-root'),triplePart('scene-b','过道',1,'sequence-root'),
-    triplePart('scene-c',longTitle,2,'sequence-root'),
+    triplePart('scene-a','开门',0),triplePart('scene-b','过道',1),
+    triplePart('scene-c',longTitle,2),
     tripleCard('从开门开始','scene-a',80),tripleCard('窗边素材','scene-c',174)
    ];
    const edges=[{id:'cut-between-siblings',from:'从开门开始',to:'窗边素材',label:'前后照应'}];
@@ -551,7 +561,7 @@ async function run(){
    const cue=peerFrame.locator('.story-nest-slot:visible');
    const edgePath=peerFrame.locator('[data-edge=cut-between-siblings] .connector-line');
    const pathBefore=await edgePath.getAttribute('d');
-   const readSiblings=()=>peerFrame.evaluate(()=>board.nodes.filter(n=>n.storyParent==='sequence-root')
+   const readSiblings=()=>peerFrame.evaluate(()=>board.nodes.filter(n=>n.storyRole==='part'&&!n.storyParent)
     .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id));
    await peerPage.mouse.move(a.x+a.width*.28,a.y+a.height*.27);
    await peerPage.mouse.down();
@@ -570,7 +580,7 @@ async function run(){
      'the nesting cue leaves room for pointer drift at any zoom');
     await sweep(b.x+b.width*.8,dipsTo);
     assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0);
-    assert(!/^移到成片/.test(await feedback.textContent()));
+    assert.match(await feedback.textContent(),/^移到成片/);
     await sweep(b.x+b.width*.8);
     assert.match(await feedback.textContent(),/插在「过道」后/);
    }
@@ -607,7 +617,7 @@ async function run(){
     }
    }
    await sweep((b.x+b.width+c.x)/2);
-   assert.equal(await feedback.textContent(),'插在「'+longTitle+'」前');
+   assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」前');
    const cOnScreen=Math.min(c.x+c.width*.83,peerCanvas.x+peerCanvas.width-4);
    assert(cOnScreen>c.x&&cOnScreen<c.x+c.width);
    await sweep(cOnScreen);
@@ -632,7 +642,7 @@ async function run(){
     await peerPage.mouse.up();
     assert.equal(await peerFrame.evaluate(()=>board.nodes.find(n=>n.id==='scene-a').storyParent),'scene-c');
    }else{
-    assert.equal(await feedback.textContent(),'插在「'+longTitle+'」后');
+    assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」后');
     await peerPage.mouse.up();
     assert.deepEqual(await readSiblings(),['scene-b','scene-c','scene-a']);
    }
@@ -668,7 +678,7 @@ async function run(){
     await name.press('Enter');
     assert.equal(await dialog.isVisible(),false,'Enter in the name field confirms the insertion');
     const result=await snapshot(),inserted=result.nodes.find(n=>n.title==='过道后的新段');
-    assert(inserted&&inserted.storyParent==='sequence-root');
+    assert(inserted&&!inserted.storyParent);
     assert.deepEqual(await readSiblings(),['scene-a','scene-b',inserted.id,'scene-c']);
     assert.equal(result.view.z,before.view.z);
     assert.equal(result.view.y,before.view.y);
@@ -686,7 +696,7 @@ async function run(){
     assert.deepEqual(await readSiblings(),['scene-b','scene-a','scene-c']);
     assert(await peerFrame.evaluate(()=>persist()));
     const saved=await(await fetch(url+'/api/boards/'+id)).json();
-    assert.equal(saved.nodes.find(n=>n.id==='scene-b').storyParent,'sequence-root');
+    assert.equal(saved.nodes.find(n=>n.id==='scene-b').storyParent??null,null);
     assert.equal(saved.nodes.find(n=>n.id==='scene-b').storyOrder,0);
     assert.deepEqual(saved.edges,edges);
     await peerPage.keyboard.press('Control+z');
@@ -713,7 +723,7 @@ async function run(){
      await peerPage.mouse.move(source.x+source.width*.28,source.y+source.height*.35);
      await peerPage.mouse.down();
      await sweep(target.x+target.width*.2,target.y+target.height*.35);
-     assert.equal(await feedback.textContent(),'插在「'+longTitle+'」前');
+     assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」前');
      const offer=await cue.boundingBox();
      assert(offer&&offer.y>=peerCanvas.y&&offer.y+offer.height<=bottom,
       'the nest target must be fully visible with the Part at the '+position);
@@ -748,14 +758,13 @@ async function run(){
    assert.deepEqual(peerErrors,[]);
    await peerPage.close();
   }
-  console.log('Three siblings: continuous insertion cues and undo verified at 1360, in a 420-wide split pane, and at 320 pixels');
+  console.log('Three top-level Parts: insertion cues and undo verified at 1360, in a 420-wide split pane, and at 320 pixels');
 
   const denseParts=[
-   triplePart('dense-root','第二幕',0),
-   triplePart('dense-a','窗',0,'dense-root'),
-   triplePart('dense-b','从声音认出走廊后面的房间',1,'dense-root'),
+   triplePart('dense-a','窗',0),
+   triplePart('dense-b','从声音认出走廊后面的房间',1),
    triplePart('dense-inner','回望',0,'dense-b'),
-   triplePart('dense-c','尾声之前',2,'dense-root')
+   triplePart('dense-c','尾声之前',2)
   ];
   const denseImage=await page.evaluate(()=>{
    const drawing=document.createElement('canvas');
@@ -848,7 +857,7 @@ async function run(){
   await denseFrame.locator('#nameInput').press('Enter');
   assert(await denseFrame.evaluate(()=>{
    const part=board.nodes.find(node=>node.title==='灯灭');
-   return part?.storyParent==='dense-root'&&part.storyOrder===2;
+   return part&&!part.storyParent&&part.storyOrder===2;
   }));
   assert.deepEqual(await denseFrame.evaluate(()=>clone(board.edges)),denseEdges);
   await densePage.keyboard.press('Control+z');

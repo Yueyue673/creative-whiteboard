@@ -543,7 +543,8 @@
   const visible=hit(projection||base.boxes);
   const offerOwner=offer&&base.parents.get(offer.id);
   const offerBox=offer&&base.boxes.get(offer.id);
-  const inStackGutter=offerOwner&&offerBox&&(point.x<offerBox.x+offerBox.w*.25||point.x>offerBox.x+offerBox.w*.75);
+  const inStackGutter=offerOwner&&offerOwner===base.parents.get(g.node.id)&&offerBox&&
+   (point.x<offerBox.x+offerBox.w*.25||point.x>offerBox.x+offerBox.w*.75);
   const approaching=offer&&g.drop?.intent==='order'&&!inStackGutter&&approachingPocket(offer,point,z);
   if(approaching&&visible?.[0]!==offer.id)return g.drop;
   if(visible&&admissible(g,base.byId.get(visible[0]))){
@@ -598,7 +599,8 @@
   if(target&&!overHeading&&targetId!==originalParent&&admissible(g,base.byId.get(targetId))){
    return {parentId:targetId,index:verticalSlot(g,targetId,point).index,intent:'nest',targetId};
   }
-  if(overHeading&&offer?.id===targetId&&g.drop?.intent==='order')offer.entry.x=point.x;
+  if(overHeading&&offer?.id===targetId&&g.drop?.intent==='order'&&Math.abs(point.y-offer.entry.y)*z<3)
+   offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
   if(targetId===originalParent&&!overHeading)parentId=originalParent;
   if(parentId){
@@ -656,13 +658,14 @@
   const fields=host.querySelectorAll(':scope > .node:not(.frame) :is([data-preview-id=title],#title)');
   const labels=$('edgePaths').querySelectorAll('.connector text');
   const readableText=bands([...fields,...labels].map(el=>el.getBoundingClientRect()));
-  const below=box.y+box.h+rowBuffer,above=box.y-h-gap;
   const headingEnd=box.y+Math.min(box.h,whiteboardStoryLayout.heading);
+  const below=(box.h>whiteboardStoryLayout.heading+60?headingEnd:box.y+box.h)+rowBuffer;
+  const above=box.y-h-gap;
   const required=[...controls,...headings];
   const findClearBand=blocked=>{
    const fits=y=>y>=start&&y+h<=end&&blocked.every(band=>y+h<=band.start||y>=band.end);
-   if(fits(below))return below;
-   if(fits(above))return above;
+   const closest=[below,above].find(fits);
+   if(closest!==undefined)return closest;
    return [headingEnd+rowBuffer,start,end-h,...blocked.flatMap(band=>[band.start-h,band.end])]
     .filter(y=>(y+h+gap<=box.y||y>=headingEnd+gap)&&fits(y))
     .sort((a,b)=>Math.abs(a-headingEnd)-Math.abs(b-headingEnd))[0];
@@ -682,7 +685,7 @@
    nestSlot.classList.remove('is-active');
    return;
   }
-  if(g.offer?.id!==id||g.drop.intent==='order'&&g.offer.orderIndex!==g.drop.index){
+  if(g.offer?.id!==id){
    const {x:panX,z}=view();
    const label='放入 '+(target.title||'未命名 Part');
    const fontSize=Math.max(14,11/z);
@@ -882,7 +885,13 @@
  canvas.onpointerdown=function(event){
   highlightOutlet(null,null);
   if(event.button===0&&!space){
-   const target=nearestBottomOutlet(event.target,event.clientX,event.clientY);
+   let target=nearestBottomOutlet(event.target,event.clientX,event.clientY);
+   const x=event.clientX,y=event.clientY;
+   const resize=target.matches('.resize')&&target.closest('.node').getBoundingClientRect();
+   const outsideResize=resize&&(x<resize.left||x>resize.right||y<resize.top||y>resize.bottom);
+   if(target===event.target&&(outsideResize||target.matches('.connector-hit'))){
+    target=document.elementsFromPoint(x,y).find(el=>el.matches('.node[data-story-role="part"] > .inner h3'))||target;
+   }
    if(target!==event.target)event=eventWithTarget(event,target);
   }
   const el=event.target.closest('.node[data-id]'),node=el&&board?.nodes.find(n=>n.id===el.dataset.id);
@@ -1425,11 +1434,11 @@
    frame('story-light','光落下来',0,'story-middle'),frame('story-door','门外的声音',1,'story-middle'),
    paper('story-quiet','静','','story-open',0),
    image('story-wide','窗和桌面','story-light',0,480,156,'#839d94'),
-   paper('story-long','动作','她把手里的纸翻过来。等折痕在光里变清楚，镜头才慢慢推近，给观众一点时间认出前面出现过的形状。','story-light',1),
+   paper('story-long','动作','她把收据翻到背面。\n纸按平以后再推近，保留指甲擦过折痕的声音。','story-light',1),
    image('story-tall','过道','story-door',0,140,350,'#9f7e70'),
-   paper('story-return','回到窗前','这次停留得更短。','story-end',0),
-   paper('story-spare','门轴声','试试提前听见。',null,0,0,440),
-   paper('story-idea','另一种开场','从室外的空镜开始。',null,0,240,535)
+   paper('story-return','回到窗前','窗上的影子已经移开。停一秒，切黑。','story-end',0),
+   paper('story-spare','门轴声','提前两拍进声。画面先留在手上。',null,0,0,440),
+   paper('story-idea','另一种开场','楼下的灯亮着。先听到钥匙碰门，再切进室内。',null,0,240,535)
   );
   board.edges.push(
    {id:'story-echo',from:'story-wide',to:'story-return',label:'形状回扣'},

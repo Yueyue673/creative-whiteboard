@@ -555,7 +555,10 @@ async function exercise(page, base) {
     const socket=await point(node(owner).locator('.port.bottom'));
     await mouse.move(...socket);
     await mouse.down();
-    assert.equal(await frame.evaluate(()=>gesture?.type),'link');
+    assert.equal(await frame.evaluate(()=>gesture?.type),'link',JSON.stringify(await node(owner).locator('.port.bottom').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return {x:r.x,y:r.y,z:view().z,hit:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,6).map(e=>[e.className?.baseVal??e.className,e.dataset.id])};
+    })));
     await move([iframe.x+blank[0],iframe.y+blank[1]]);
     await mouse.up();
     if(action==='direct'){
@@ -593,8 +596,14 @@ async function exercise(page, base) {
   assert(getNode(crowded,'opening').w>openingBefore.w,'adding cards widens the owning Part');
   assert(getNode(crowded,'middle').x>middleBefore.x,'the next Part yields to a growing group');
   assert.deepEqual(getNode(crowded,'reference'),getNode(saved,'reference'));
-  assert(await frame.locator('[data-story-owner=opening] > .story-bank').getAttribute('mask'),
-    'a free note inside the growing outline is cut out of the group’s backdrop');
+  const outline=await frame.locator('[data-story-owner=opening] > .story-bank').evaluate(el=>{
+    const r=el.getBBox();
+    return {x:r.x,y:r.y,w:r.width,h:r.height,mask:el.hasAttribute('mask')};
+  });
+  const free=getNode(crowded,'reference');
+  const overlapsFree=free.x-6<outline.x+outline.w&&free.x+free.w+6>outline.x&&
+    free.y-6<outline.y+outline.h&&free.y+free.h+6>outline.y;
+  assert.equal(outline.mask,overlapsFree,'the backdrop leaves an opening wherever a free note overlaps it');
   if(process.env.STORY_SKELETON_STAGE==='after'){
     await frame.locator('#fit').click();
     await screenshot('crowded');
