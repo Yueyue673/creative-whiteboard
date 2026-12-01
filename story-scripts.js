@@ -26,7 +26,8 @@
   event.preventDefault();
   body.focus();
  };
- let owner='';
+ let owner='',shownDraftId=null,positionOnFocus=null;
+ const writingPositions=new Map();
  const writable=()=>board&&boardId===owner&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
  const drafts=()=>Array.isArray(board?.storyDrafts)?board.storyDrafts:[];
  const draft=()=>drafts().find(item=>item.id===pick.value);
@@ -38,16 +39,36 @@
   create.disabled=!edit||drafts().length>=30;
   indent.disabled=rename.disabled=!edit||!draft();
  }
+ function rememberWritingPosition(){
+  if(panel.hidden||boardId!==owner||!shownDraftId||positionOnFocus)return;
+  const current=drafts().find(item=>item.id===shownDraftId);
+  if(current?.text!==body.value)return;
+  writingPositions.set(shownDraftId,{text:body.value,start:body.selectionStart,end:body.selectionEnd,
+   direction:body.selectionDirection,top:body.scrollTop,left:body.scrollLeft});
+ }
+ function restoreWritingPosition(position){
+  const end=body.value.length;
+  body.scrollTop=position?.top??0;
+  body.scrollLeft=position?.left??0;
+  body.setSelectionRange(position?.start??end,position?.end??end,position?.direction||'none');
+ }
  function showDraft(){
   const item=draft();
   editor.hidden=!item;
   showName(false);
   title.value=item?.title||'';
-  body.value=item?.text||'';
+  const text=item?.text||'';
+  if(body.value!==text)body.value=text;
+  shownDraftId=item?.id||null;
+  const saved=writingPositions.get(shownDraftId);
+  const position=saved?.text===text?saved:null;
+  positionOnFocus=document.activeElement===body?null:position;
+  restoreWritingPosition(position);
   updateAvailability();
  }
  function sync(){
   if(!board||panel.hidden)return;
+  if(owner!==boardId)writingPositions.clear();
   owner=boardId;
   const items=drafts();
   pick.replaceChildren(...items.map(item=>new Option(titleOf(item),item.id)));
@@ -64,6 +85,7 @@
  }
  function open(){
   if(!board||loading)return;
+  rememberWritingPosition();
   panel.hidden=false;
   preference(true);
   sync();
@@ -72,12 +94,14 @@
   else body.focus();
  }
  function close(){
+  rememberWritingPosition();
   preference(false);
   panel.hidden=true;
   canvas.focus({preventScroll:true});
  }
  function newDraft(){
   if(!writable()||drafts().length>=30)return;
+  rememberWritingPosition();
   const item={id:uid(),title:'新剧本',text:''};
   board.storyDrafts=[...drafts(),item];
   board.storyActiveDraft=item.id;
@@ -88,6 +112,7 @@
  create.onclick=newDraft;
  $('storyScriptClose').onclick=close;
  pick.onchange=()=>{
+  rememberWritingPosition();
   if(writable()){board.storyActiveDraft=pick.value;change()}
   showDraft();
  };
@@ -98,6 +123,13 @@
   pick.selectedOptions[0].textContent=titleOf(item);
   change();
  };
+ // Showing the sidebar can clear the selection after the menu click. A
+ // keyboard return resumes writing there, but a click picks a new position.
+ body.onfocus=()=>{
+  if(positionOnFocus)restoreWritingPosition(positionOnFocus);
+  positionOnFocus=null;
+ };
+ body.onpointerdown=()=>{positionOnFocus=null};
  body.oninput=()=>{
   const item=draft();
   if(!writable()||!item)return;
@@ -106,8 +138,8 @@
  };
  function indentLine(){
   if(!writable()||!draft())return;
-  const start=body.selectionStart,line=body.value.lastIndexOf('\n',start-1)+1;
   body.focus();
+  const start=body.selectionStart,line=body.value.lastIndexOf('\n',start-1)+1;
   body.setSelectionRange(line,line);
   document.execCommand('insertText',false,'    ');
   body.setSelectionRange(start+4,start+4);
