@@ -255,12 +255,15 @@
    }
   }
   const placedActions=[];
+  const partHeadings=elements.some(el=>el.dataset.storyRole==='part')?
+   [...$('nodes').querySelectorAll(':scope>[data-story-role="part"]>.inner h3')].map(heading=>heading.getBoundingClientRect()):[];
   const placements=elements.map(el=>{const actions=el.querySelector(':scope>.inner.live-layout>.inline-toolbar')||el.querySelector('.block-actions');if(!actions)return null;const r=el.getBoundingClientRect(),group=el.classList.contains('frame'),below=!group&&r.top-bounds.top<42,style=getComputedStyle(actions),width=parseFloat(style.width)||actions.offsetWidth,height=parseFloat(style.height)||actions.offsetHeight;
    const originLeft=r.right-z-width,left=group&&actions.classList.contains('group-naming')?r.left:originLeft,top=below?r.bottom+7-z:r.top-height-7+z,visible=r.right>bounds.left&&r.left<bounds.right&&r.bottom>bounds.top&&r.top<bounds.bottom;
    let x=left,y=top;
    if(visible){const mx=Math.min(6,Math.max(0,(bounds.width-width)/2)),my=Math.min(6,Math.max(0,(bounds.height-height)/2)),clamp=p=>({x:Math.max(bounds.left+mx,Math.min(p.x,bounds.right-width-mx)),y:Math.max(bounds.top+my,Math.min(p.y,bounds.bottom-height-my))}),overlap=(p,b,gap=0)=>p.x<b.right+gap&&p.x+width>b.left-gap&&p.y<b.bottom+gap&&p.y+height>b.top-gap;
     const links=connectionObstacles.get(el.dataset.id)||[],naming=group&&actions.classList.contains('group-naming'),baseAvoid=[...obstacles,...links,...(el===editedTable?neighbours:[]),...(group&&!naming?[r]:[])],start=clamp({x,y}),preferred=naming?[start]:[start,clamp({x:left,y:below?r.top-height-7+z:r.bottom+7-z})];
     const storyCard=storyCards.has(el);
+    if(el.dataset.storyRole==='part'&&!naming)baseAvoid.push(...partHeadings);
     if(storyCard){
      // Keep the artwork next to a compact card readable, including cards without a link.
      const near=visibleCards.filter(({el:peer,rect})=>peer!==el&&

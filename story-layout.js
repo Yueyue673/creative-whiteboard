@@ -39,39 +39,44 @@
   const maxWidth=(items,minimum=0)=>items.reduce((width,item)=>Math.max(width,item.w),minimum);
   const sumWidth=items=>items.reduce((width,item)=>width+item.w,Math.max(0,items.length-1)*gap);
 
-  function part(node){
+  function part(node,nested=false){
    const children=tree.children.get(node.id)||[];
    const cards=children.filter(child=>!role(child));
-   const parts=children.filter(child=>role(child)).map(part);
-   const childrenWidth=sumWidth(parts),ownWidth=cards.length?maxWidth(cards)+gutter:0;
+   const parts=children.filter(child=>role(child)).map(child=>part(child,true));
    const hasText=Boolean(node.body?.trim()),header=heading+(hasText?48:0);
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:112,childrenWidth+ownWidth+(childrenWidth&&ownWidth?gap:0)+2*inset);
+   // The rail measures the edited headings and their nested Parts. Media
+   // lives below it and must never change a sibling's playback position.
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?140:180,sumWidth(parts)+3*inset);
    const h=header+(parts.length?inset+parts.reduce((max,child)=>Math.max(max,child.h),0):0);
-   return {node,parts,cards,childrenWidth,w,h,header};
+   return {node,parts,cards,w,h,header};
   }
 
-  function stack(cards,x,y){
+  function stack(cards,x,y,obstacles=[]){
    for(const card of cards){
+    for(const other of obstacles){
+     if(x<other.x+other.w+gap&&x+card.w+gap>other.x&&y<other.y+other.h+gap&&y+card.h+gap>other.y)
+      y=other.y+other.h+gap;
+    }
     boxes.set(card.id,rect(x,y,card.w,card.h));
     y+=card.h+gap;
    }
    return y;
   }
 
-  const roots=tree.roots.map(part);
-  function placePart(entry,x,y,number,deckBottom){
+  const roots=tree.roots.map(node=>part(node)),lanes=[];
+  function placePart(entry,x,y,number){
    boxes.set(entry.node.id,rect(x,y,entry.w,entry.h));
    numbers.set(entry.node.id,number);
-   let childX=x+inset;
+   if(entry.cards.length)lanes.push({cards:entry.cards,x:x+inset+gutter});
+   let childX=x+2*inset;
    entry.parts.forEach((child,i)=>{
-    placePart(child,childX,y+entry.header,number+'.'+(i+1),deckBottom);
+    placePart(child,childX,y+entry.header,number+'.'+(i+1));
     childX+=child.w+gap;
    });
-   stack(entry.cards,x+inset+entry.childrenWidth+(entry.parts.length?gap:0)+gutter,deckBottom+38);
   }
   let x=origin.x;
   roots.forEach((root,i)=>{
-   placePart(root,x,origin.y,String(i+1),origin.y+root.h);
+   placePart(root,x,origin.y,String(i+1));
    x+=root.w+gap;
   });
 
@@ -81,7 +86,18 @@
    boxes.set(folder.id,rect(folder.x,folder.y,Math.max(158,titleWidth(folder)+2*inset,maxWidth(cards)+2*inset),
     cards.length?bottom-folder.y-gap+inset:88));
   }
-  return {...tree,boxes,numbers};
+  // Leave a clear routing band between the two rows. Pack only the owned
+  // columns; a loose note or inspiration folder retains its canvas position.
+  const railBottom=roots.reduce((bottom,root)=>Math.max(bottom,origin.y+root.h),origin.y);
+  const obstacles=nodes.filter(node=>role(node)!=='part'&&!tree.parents.has(node.id))
+   .map(node=>boxes.get(node.id)||node).sort((a,b)=>a.y-b.y);
+  let nextX=-Infinity;
+  for(const lane of lanes){
+   const left=Math.max(lane.x,nextX);
+   stack(lane.cards,left,railBottom+78,obstacles);
+   nextX=left+maxWidth(lane.cards)+gutter+gap;
+  }
+  return {...tree,boxes,numbers,railBottom};
  }
 
  function descendants(tree,id){
@@ -110,6 +126,7 @@
  function outlet(box){return {x:box.x+outletInset,y:box.y+box.h+outletDrop}}
  function branches(tree,boxes,moving){
   const groups=[];
+  const routes=[];
   for(const id of tree.numbers.keys()){
    const children=tree.children.get(id)||[];
    const part=boxes.get(id),cards=children.filter(child=>child.type!=='frame')
@@ -123,9 +140,19 @@
    const lane=fixed?.box||(moving?.has(id)?cards[0].box:tree.boxes.get(cards[0].id));
    const trunkX=lane.x-13;
    const targets=cards.map(({id,box})=>({id,x:box.x,y:box.y+Math.min(25,box.h/2)}));
-   const minY=Math.min(joint.y,...targets.map(target=>target.y));
-   const maxY=Math.max(joint.y,...targets.map(target=>target.y));
-   groups.push({id,source,joint,trunkX,minY,maxY,targets});
+   // A long lateral run belongs in the open band below the rail.
+   // Overlapping runs use separate tracks; nearby cards take the short way.
+   let turnY=joint.y;
+   if(Math.abs(joint.x-trunkX)>20){
+    const left=Math.min(joint.x,trunkX),right=Math.max(joint.x,trunkX);
+    let track=0;
+    while(routes[track]?.some(span=>span.right+6>left&&span.left-6<right))track++;
+    (routes[track]??=[]).push({left,right});
+    turnY=Math.max(joint.y,tree.railBottom+24)+track*7;
+   }
+   const minY=Math.min(turnY,...targets.map(target=>target.y));
+   const maxY=Math.max(turnY,...targets.map(target=>target.y));
+   groups.push({id,source,joint,trunkX,turnY,minY,maxY,targets});
   }
   return groups;
  }

@@ -3,6 +3,43 @@ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:pa
 const {spawn}=require('node:child_process');
 const {chromium}=require('playwright');
 
+async function checkPartOutlets(page,frame,node){
+ const center=async id=>{
+  const rect=await node(id).locator('.port.bottom').boundingBox();
+  assert(rect.width>=23&&rect.width<=25,'the invisible outlet stays finger-sized in an overview');
+  return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+ };
+ const press=async(point,id)=>{
+  await page.mouse.move(point.x,point.y);await page.mouse.down();
+  assert.deepEqual(await frame.evaluate(()=>[gesture?.type,gesture?.id]),['link',id]);
+  await page.keyboard.press('Escape');await page.mouse.up();
+ };
+ for(const width of [1360,390,320]){
+  await page.setViewportSize({width,height:860});await frame.locator('#fit').click();
+  const child=await center('story-light'),parent=await center('story-middle');
+  await press({x:child.x+7,y:child.y+3},'story-light');
+  await press({x:parent.x-7,y:parent.y+3},'story-middle');
+  if(width<400){
+   // Both DOM hit targets cover these points. Physical distance decides the owner.
+   const toward=t=>({x:child.x+t*(parent.x-child.x),y:child.y+t*(parent.y-child.y)});
+   await press(toward(.2),'story-light');await press(toward(.8),'story-middle');
+   const end=await center('story-end'),destination=toward(.8);
+   await page.mouse.move(end.x+6,end.y+2);await page.mouse.down();
+   await page.mouse.move(destination.x,destination.y,{steps:8});
+   assert.deepEqual(await frame.evaluate(()=>[gesture?.snap?.id,gesture?.snap?.side]),['story-middle','bottom']);
+   await page.mouse.up();
+   assert.deepEqual(await frame.evaluate(()=>{const e=board.edges.at(-1);return [e.from,e.to,e.toSide]}),['story-end','story-middle','bottom']);
+   await page.keyboard.press('Control+z');
+  }
+  const heading=await node('story-light').locator('h3').boundingBox();
+  await page.mouse.move(heading.x+heading.width*.45,heading.y+heading.height*.5);await page.mouse.down();
+  assert.equal(await frame.evaluate(()=>gesture?.type),'story','the heading remains available for arranging a Part');
+  await page.keyboard.press('Escape');await page.mouse.up();
+ }
+ await page.keyboard.press('Escape');
+ await page.setViewportSize({width:1360,height:860});await frame.locator('#fit').click();
+}
+
 async function run(){
  const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'part-index-'));
  const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
@@ -26,6 +63,8 @@ async function run(){
   const node=id=>frame.locator('#nodes>[data-id="'+id+'"]');
   await frame.locator('#fit').click();
   const init=await frame.evaluate(()=>clone({edges:board.edges,nodes:board.nodes.map(n=>[n.id,n.storyParent])}));
+  await checkPartOutlets(page,frame,node);
+  assert.deepEqual(await frame.evaluate(()=>clone(board.edges)),init.edges);
   await node('story-middle').locator('h3').dblclick();
   await frame.locator('#partBody').fill('听到脚步，镜头才转向窗边。');
   await frame.locator('#dialogActions').getByRole('button',{name:'保存',exact:true}).click();

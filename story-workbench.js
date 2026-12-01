@@ -72,12 +72,12 @@
  function showOwnership(result,boxes=result.boxes){
   paintedTree=result;
   const existing=new Map([...ownershipLines.children].map(el=>[el.dataset.storyOwner,el]));
-  for(const {id,source,joint,trunkX,minY,maxY,targets} of branches(result,boxes,gesture?.ids)){
+  for(const {id,source,joint,trunkX,turnY,minY,maxY,targets} of branches(result,boxes,gesture?.ids)){
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
-   if(targets.length)ownershipPath(group,'story-trunk','M '+joint.x+' '+joint.y+' H '+trunkX+' M '+trunkX+' '+minY+' V '+maxY);
+   if(targets.length)ownershipPath(group,'story-trunk','M '+joint.x+' '+joint.y+' V '+turnY+' H '+trunkX+' M '+trunkX+' '+minY+' V '+maxY);
    else group.querySelector('.story-trunk')?.remove();
    let hub=group.querySelector('.story-hub');
    if(!hub){hub=svg('circle');hub.classList.add('story-hub');hub.setAttribute('r','3.25');group.append(hub)}
@@ -90,7 +90,13 @@
   for(const group of existing.values())group.remove();
  }
 
+ let lastFocus=null;
  function showLineFocus(tree){
+  const manual=$('edgePaths');
+  if(lastFocus?.tree===tree&&lastFocus.edges===board.edges&&lastFocus.count===manual.childElementCount&&
+    lastFocus.first===manual.firstElementChild&&lastFocus.edgeId===edgeId&&lastFocus.selection.size===selected.size&&
+    [...selected].every(id=>lastFocus.selection.has(id)))return;
+  lastFocus={tree,edges:board.edges,count:manual.childElementCount,first:manual.firstElementChild,edgeId,selection:new Set(selected)};
   const focused=new Set(selected);
   if(edgeId){
    const edge=board.edges.find(item=>item.id===edgeId);
@@ -110,7 +116,7 @@
    }
    group.classList.toggle('story-line-related',related);
   }
-  const manual=$('edgePaths'),matches=new Set();
+  const matches=new Set();
   manual.classList.toggle('story-line-focus',focused.size>0);
   for(const edge of board.edges){
    if(edgeId?edge.id===edgeId:focused.has(edge.from)||focused.has(edge.to))matches.add(edge.id);
@@ -230,6 +236,19 @@
  anchor=function(n,side){
   return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n)):originalAnchor(n,side);
  };
+ // A named relation between two bottom joints has its own smooth arc,
+ // clear of both the Part labels and the cards in the bank below.
+ function relationBend(a,b,sides){
+  if(!paintedTree||!isPart(a)||!isPart(b)||sides.from!=='bottom'||sides.to!=='bottom')return null;
+  const boxes=projection||paintedTree.boxes;
+  const left=Math.min(sides.p.x,sides.q.x),right=Math.max(sides.p.x,sides.q.x);
+  let bottom=Math.max(sides.p.y,sides.q.y);
+  for(const root of paintedTree.roots){
+   const box=boxes.get(root.id);
+   if(box&&box.x<right&&box.x+box.w>left)bottom=Math.max(bottom,box.y+box.h);
+  }
+  return (8*(bottom+44)-sides.p.y-sides.q.y)/6;
+ }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
    const id=el.dataset.id;
@@ -254,7 +273,7 @@
  }
  function clearDrop(){
   dropStatus.hidden=marker.hidden=insertionGuide.hidden=nestSlot.hidden=true;
-  for(const el of host.children)el.classList.remove('story-drop-target','story-dragged');
+  for(const el of host.children)el.classList.remove('story-drop-target','story-nest-available','story-dragged');
  }
  function showInsertionGuide(box){
   insertionGuide.hidden=!box;
@@ -278,8 +297,10 @@
    if(!boxes.length)continue;
    const first=boxes[0],last=boxes.at(-1),extra=g.drop?.parentId===id?5:0;
    const right=boxes.reduce((edge,box)=>Math.max(edge,box.x+box.w),first.x);
-   const area={x:first.x-16,y:first.y-14,w:right-first.x+28,h:last.y+last.h-first.y+28};
-   if(contains(area,point,extra))return id;
+   if(g.base.parents.get(g.node.id)===id){
+    const area={x:first.x-16,y:first.y-14,w:right-first.x+28,h:last.y+last.h-first.y+28};
+    if(contains(area,point,extra))return id;
+   }else if(boxes.some(box=>contains(box,point,-Math.min(6,box.w/4,box.h/4))))return id;
   }
   return null;
  }
@@ -291,23 +312,48 @@
    const children=base.children.get(offer.id)||[];
    return {parentId:offer.id,index:children.filter(isPart).length,intent:'nest',targetId:offer.id};
   }
+  // Expanding a leaf changes the row underneath the pointer. Keep the
+  // chosen pocket until the pointer leaves it or returns to the title.
+  if(g.facePocket&&contains(g.facePocket.box,point,slop/2))return g.facePocket.drop;
+  g.facePocket=null;
+  const hit=boxes=>[...boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
+   .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
+  const visible=hit(g.preview?.boxes||base.boxes);
+  if(visible&&z>=.7&&admissible(g,base.byId.get(visible[0]))){
+   const [id,box]=visible,hasParts=base.children.get(id)?.some(isPart);
+   const lower=box.y+Math.min(box.h,whiteboardStoryLayout.heading)*.68;
+   if(!hasParts&&point.y<lower){
+    if(g.aimFace?.id!==id)g.aimFace={id,x:point.x,y:point.y};
+    else if(Math.abs(point.y-g.aimFace.y)*z<6)g.aimFace.x=point.x;
+   }
+   const aim=g.aimFace?.id===id?g.aimFace:g.start;
+   const vertical=Math.abs(point.y-aim.y),sideMargin=Math.min(22,box.w*.16);
+   const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+box.h-lower};
+   if(!hasParts&&vertical*z>=10&&vertical>Math.abs(point.x-aim.x)*.6&&contains(pocket,point)){
+    const drop={parentId:id,index:0,intent:'nest',targetId:id};
+    g.facePocket={box:pocket,drop};
+    return drop;
+   }
+  }
   if(offer&&g.drop?.intent==='order'){
-   // Give a direct move from the heading to the named cue priority. A
-   // horizontal move across neighboring headings can still change the slot.
+   // Protect a direct move to the named pocket across a shifted row.
    const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
    const progress=dy/travel;
    const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
    if(Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z)return g.drop;
   }
-  const hit=boxes=>[...boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
-   .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
-  const target=hit(base.boxes)||(g.preview&&hit(g.preview.boxes));
+  const target=hit(base.boxes)||visible;
   const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
   const overHeading=target&&point.y<target[1].y+whiteboardStoryLayout.heading;
   if(target&&!overHeading&&targetId!==originalParent&&admissible(g,base.byId.get(targetId))){
-   return {parentId:targetId,index:(base.children.get(targetId)||[]).filter(isPart).length,intent:'nest',targetId};
+   const peers=(base.children.get(targetId)||[]).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
+   const index=peers.findIndex(peer=>{
+    const box=base.boxes.get(peer.id);
+    return point.x<box.x+box.w/2;
+   });
+   return {parentId:targetId,index:index<0?peers.length:index,intent:'nest',targetId};
   }
-  if(overHeading&&offer?.id===targetId)offer.entry.x=point.x;
+  if(overHeading&&offer?.id===targetId&&g.drop?.intent==='order')offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
   if(targetId===originalParent&&!overHeading)parentId=originalParent;
   // Keep a slightly diagonal move in the current sibling row. A real
@@ -390,7 +436,10 @@
    const margin=Math.min(6,canvas.clientWidth/4),leftEdge=(margin-panX)/z,rightEdge=(canvas.clientWidth-margin-panX)/z;
    const w=Math.min(rightEdge-leftEdge,Math.max(box.w-8,90/z),Math.max(74,desiredWidth));
    const h=Math.max(22,24/z);
-   const idealX=box.x+(box.w-w)/2;
+   // The peer can move its entire width to make space. Keep its named
+   // pocket within reach of the grip, including on a partially visible row.
+   const grip=g.point.x,nearest=Math.max(box.x,Math.min(box.x+box.w-w,grip-w/2));
+   const idealX=grip<box.x-12/z||grip>box.x+box.w+12/z?grip-w/2:nearest;
    const x=Math.min(rightEdge-w,Math.max(leftEdge,idealX)),y=nestCueY(box,x,w,h,preview,g);
    if(y===undefined){
     g.offer=null;
@@ -462,17 +511,51 @@
   showInsertionGuide(inserting?landing:null);
   const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
    '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
+  marker.dataset.intent=inserting?'order':'inside';
   setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);
+  if(inserting!==g.lastInserting||g.drop?.targetId!==g.lastTarget){
+   for(const el of host.children)el.classList.toggle('story-nest-available',inserting&&el.dataset.id===g.drop.targetId);
+   g.lastInserting=inserting;g.lastTarget=g.drop?.targetId;
+  }
   drawEdges();
   showNestSlot(g,preview);
  }
 
+ // At overview scale, the transparent targets of a child and its parent can overlap.
+ function nearestBottomOutlet(hit,x,y,exclude){
+  const selector='.node[data-story-role="part"]>.port.bottom';
+  if(!hit?.matches(selector))return hit;
+  let nearest=hit,distance=Infinity;
+  for(const port of document.elementsFromPoint(x,y)){
+   if(!port.matches(selector)||port.parentElement.dataset.id===exclude)continue;
+   const rect=port.getBoundingClientRect(),d=Math.hypot(x-rect.left-rect.width/2,y-rect.top-rect.height/2);
+   if(d<distance){nearest=port;distance=d}
+  }
+  return nearest;
+ }
+ let hoveredPort=null,nearPort=null;
+ function highlightOutlet(hit,nearest){
+  if(hit===nearest)hit=nearest=null;
+  if(hit===hoveredPort&&nearest===nearPort)return;
+  hoveredPort?.classList.remove('story-outlet-behind');
+  nearPort?.classList.remove('story-outlet-nearest');
+  hoveredPort=hit;nearPort=nearest;
+  hoveredPort?.classList.add('story-outlet-behind');
+  nearPort?.classList.add('story-outlet-nearest');
+ }
+ canvas.addEventListener('pointerleave',()=>highlightOutlet(null,null));
+
  const pointerDown=canvas.onpointerdown;
  canvas.onpointerdown=function(event){
+  highlightOutlet(null,null);
   const el=event.target.closest('.node[data-id]'),node=el&&board?.nodes.find(n=>n.id===el.dataset.id);
   if(enabled()&&isPart(node)&&event.target.dataset.port==='bottom'&&event.button===0&&!space){
+   const outlet=nearestBottomOutlet(event.target,event.clientX,event.clientY),id=outlet.parentElement.dataset.id;
    pointerDown.call(this,event);
-   if(gesture?.type==='link')gesture.storySocketStart={x:event.clientX,y:event.clientY};
+   if(gesture?.type==='link'){
+    if(gesture.id!==id){gesture.id=id;gesture.start=anchor(board.nodes.find(n=>n.id===id),'bottom')}
+    gesture.storySocketStart={x:event.clientX,y:event.clientY};
+   }
    return;
   }
   const active=anyStory();
@@ -494,6 +577,7 @@
  };
  const pointerMove=canvas.onpointermove;
  canvas.onpointermove=function(event){
+  if(!gesture)highlightOutlet(event.target,nearestBottomOutlet(event.target,event.clientX,event.clientY));
   if(gesture?.type!=='story')return pointerMove.call(this,event);
   if(event.pointerId===gesture.pointerId)updateDrag(gesture,worldPoint(event.clientX,event.clientY));
  };
@@ -576,7 +660,7 @@
    if(!ids.has(node.id)&&ids.has(node.storyParent)){delete node.storyParent;delete node.storyOrder}
   }
  }
- window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners};
+ window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,relationBend};
 
  function fileTarget(event){
   const point=worldPoint(event.clientX,event.clientY),result=currentLayout();

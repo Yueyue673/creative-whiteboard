@@ -173,7 +173,8 @@ async function run(){
   assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0);
   const neighbor=await box('story-door'),nestHint=await frame.locator('.story-nest-slot:visible').boundingBox();
   assert(neighbor.x<siblingOriginal.x,'the neighbor makes room before release');
-  assert(nestHint.x>=neighbor.x&&nestHint.x+nestHint.width<=neighbor.x+neighbor.width,'the nest cue follows its own Part');
+  assert.equal(await frame.locator('.story-nest-slot').getAttribute('data-story-target'),'story-door');
+  assert(Math.abs(nestHint.x+nestHint.width/2-sibling.x)<65,'the named pocket stays within reach when its Part makes room');
   assert.deepEqual(await state(),initial);
   if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-sibling.png'});
   for(const x of [-4,4,-3,3]){
@@ -489,7 +490,8 @@ async function run(){
     tripleCard('从开门开始','scene-a',80),tripleCard('窗边素材','scene-c',174)
    ];
    const edges=[{id:'cut-between-siblings',from:'从开门开始',to:'窗边素材',label:'前后照应'}];
-   await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:narrow?width-203:140,y:150,z:narrow?.62:1}});
+   const cameraX=split?width-203:narrow?width-252:140;
+   await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:cameraX,y:150,z:narrow?.62:1}});
    const peerPage=await browser.newPage({viewport:{width:split?width*2:width,height:690},reducedMotion:'reduce'});
    const peerErrors=[];
    peerPage.on('pageerror',error=>peerErrors.push(error.message));

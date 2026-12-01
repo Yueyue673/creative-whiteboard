@@ -1304,11 +1304,16 @@ function naturalConnectorSides(a,b,from=null,to=null){
  }
  return best;
 }
-function connectorCurve(p,q,from,to){const va=connectorVectors[from],vb=connectorVectors[to],distance=Math.hypot(q.x-p.x,q.y-p.y),pull=Math.min(150,Math.max(24,distance*.42));const c1={x:p.x+va.x*pull,y:p.y+va.y*pull},c2={x:q.x+vb.x*pull,y:q.y+vb.y*pull};return {path:'M '+p.x+' '+p.y+' C '+c1.x+' '+c1.y+', '+c2.x+' '+c2.y+', '+q.x+' '+q.y,mid:{x:(p.x+3*c1.x+3*c2.x+q.x)/8,y:(p.y+3*c1.y+3*c2.y+q.y)/8}}}
+function connectorCurve(p,q,from,to,bend=null){
+ const va=connectorVectors[from],vb=connectorVectors[to],distance=Math.hypot(q.x-p.x,q.y-p.y),pull=Math.min(150,Math.max(24,distance*.42));
+ const c1={x:p.x+va.x*pull,y:bend??p.y+va.y*pull},c2={x:q.x+vb.x*pull,y:bend??q.y+vb.y*pull};
+ return {path:'M '+p.x+' '+p.y+' C '+c1.x+' '+c1.y+', '+c2.x+' '+c2.y+', '+q.x+' '+q.y,mid:{x:(p.x+3*c1.x+3*c2.x+q.x)/8,y:(p.y+3*c1.y+3*c2.y+q.y)/8}};
+}
 function connectorTarget(point,sourceId){
  return withConnectorGeometry(()=>{
   const camera=view(),r=canvas.getBoundingClientRect(),radius=20/camera.z;
-  const hit=document.elementFromPoint(r.left+camera.x+point.x*camera.z,r.top+camera.y+point.y*camera.z);
+  const x=r.left+camera.x+point.x*camera.z,y=r.top+camera.y+point.y*camera.z;
+  const top=document.elementFromPoint(x,y),hit=window.whiteboardStory?.nearestBottomOutlet(top,x,y,sourceId)??top;
   const surface=hit?.closest('#nodes>.node'),direct=surface?.dataset.id,port=hit?.closest('[data-port]')?.dataset.port;
   let best=null;
   for(const node of board.nodes){
@@ -1381,7 +1386,8 @@ drawEdges=function(changedIds=null){
  // Read every required card size before changing any SVG path or label.
  for(const e of board.edges){if(changedIds&&existing.has(e.id)&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;const a=lookup.get(e.from),b=lookup.get(e.to);if(a&&b){connectorBounds(a);connectorBounds(b)}}
  for(const e of board.edges){const a=lookup.get(e.from),b=lookup.get(e.to);if(!a||!b)continue;alive.add(e.id);let el=existing.get(e.id);if(changedIds&&el&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;
-  const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null),curve=connectorCurve(sides.p,sides.q,sides.from,sides.to);
+  const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null);
+  const curve=connectorCurve(sides.p,sides.q,sides.from,sides.to,window.whiteboardStory?.relationBend?.(a,b,sides));
   if(!el){el=svg('g');el.dataset.edge=e.id;const hit=svg('path'),line=svg('path');hit.classList.add('connector-hit');line.classList.add('connector-line');line.setAttribute('marker-end','url(#connectorArrow)');el.append(hit,line);host.append(el)}
   el.classList.add('connector');el.classList.toggle('selected',edgeId===e.id);for(const path of el.querySelectorAll('path'))set(path,'d',curve.path);
   let text=el.querySelector('text'),title=el.querySelector('title');if(e.label){if(!text){text=svg('text');text.setAttribute('text-anchor','middle');el.append(text)}if(!title){title=svg('title');el.prepend(title)}if(title.textContent!==e.label)title.textContent=e.label;placeConnectorLabel(text,e.label,curve.mid,svg,set)}else{el.querySelector('.relation-caption-paper')?.remove();text?.remove();title?.remove()}
