@@ -166,6 +166,40 @@ SOFTWARE.
    const typography=document.createElement('section');typography.className='appearance-pattern appearance-typography';typography.innerHTML='<h3>纸面字体</h3><label>阅读搭配<select id="appearancePaperTypeface">'+Object.entries(paperTypefaces).map(([id,row])=>'<option value="'+id+'">'+row.name+'</option>').join('')+'</select></label><p>标题和正文一起切换，按钮与代码保持原样。文字、字号、位置和手动尺寸保留；自动便签仍随内容适应。字体由当前设备提供。</p>';d.querySelector('.appearance-size').before(typography);
   const overview=document.createElement('section');overview.className='appearance-pattern appearance-overview';overview.innerHTML='<h3>缩远后的便签</h3><div role="group" aria-label="缩略显示方式"><button type="button" data-overview-mode="smart">名称导航</button><button type="button" data-overview-mode="original">原样缩小</button></div><label>阅读预设<select id="appearanceOverviewPreset" aria-label="概览阅读预设">'+Object.entries(overviewPresets).map(([id,p])=>'<option value="'+id+'">'+p.name+'</option>').join('')+'<option value="custom" disabled>自定义</option></select></label><details class="appearance-custom"><summary>精细调整</summary><label>开始概览<input id="appearanceOverviewAt" aria-label="开始概览的比例" type="range" min="15" max="75" step="1"><output></output></label><label>文字上限<input id="appearanceOverviewFont" aria-label="概览文字上限" type="range" min="9" max="18" step="1"><output></output></label></details><p>名称导航在缩远时显示名称；原样缩小保留纸面原貌。概览会按纸面空间缩小文字，已有内容、字号、位置和尺寸保持原样。</p>';d.querySelector('.appearance-size').before(overview);
   const navigation=document.createElement('section');navigation.className='navigation-settings';navigation.innerHTML='<h3>白板操作</h3><label class="navigation-check"><input id="navSnap" type="checkbox">拖动时显示对齐参考线并吸附</label><label>缩放速度<input id="navZoom" type="range" min="30" max="200" step="10"><output></output></label><div><label>方向键移动<input id="navNudge" required type="number" min="0.1" max="100" step="0.1"></label><label>Shift＋方向键<input id="navBigNudge" required type="number" min="1" max="500" step="any"></label></div><p>右键或空格＋拖动移动画布；Ctrl＋滚轮缩放；H 切到手形工具，V 切回选择。Shift＋拖动限制方向，Alt＋拖动创建副本。拖动时按 Ctrl 可临时关闭吸附。</p><p class="navigation-message" role="status" aria-live="polite"></p>';d.querySelector('.appearance-body').append(navigation);
+  d.querySelector('.appearance-body>p').remove();
+  for(const paragraph of d.querySelectorAll('.appearance-pattern>p,.appearance-saved>p'))paragraph.remove();
+  const shortcuts=navigation.querySelector('p:not([role])'),help=document.createElement('details');
+  help.className='gesture-help';help.innerHTML='<summary>键盘与鼠标</summary>';shortcuts.before(help);help.append(shortcuts);
+  for(const button of d.querySelectorAll('[data-pattern],[data-overview-mode]')){
+   const swatch=document.createElement('i');swatch.className='setting-swatch';swatch.setAttribute('aria-hidden','true');button.prepend(swatch);
+  }
+  const sizingSample=document.createElement('div');sizingSample.className='setting-pane-sample';sizingSample.setAttribute('aria-hidden','true');
+  sizingSample.innerHTML='<i></i><span><b></b><b></b></span>';d.querySelector('.appearance-size').prepend(sizingSample);
+  function previewSizes(){
+   const width=Number(d.querySelector('#appearanceWidth').value),scale=Number(d.querySelector('#appearanceScale').value);
+   sizingSample.style.setProperty('--sample-sidebar',Math.round(width/11)+'%');
+   sizingSample.style.setProperty('--sample-card',Math.round(scale/4)+'%');
+   for(const range of d.querySelectorAll('input[type=range]')){
+    range.style.setProperty('--range-fill',100*(range.value-range.min)/(range.max-range.min)+'%');
+   }
+  }
+  d.addEventListener('input',previewSizes);
+  const index=document.createElement('nav');index.className='appearance-index';index.setAttribute('aria-label','设置分区');
+  const sections=[
+   ['配色','.appearance-presets','M3 5h8v15H3z M11 5h5v15h-5 M16 5h5v15h-5'],
+   ['底纹','.appearance-pattern','M5 5h14v14H5z M5 10h14 M5 14h14 M10 5v14 M14 5v14'],
+   ['布局','.appearance-size','M3 5h18v14H3z M9 5v14 M12 9h6v4h-6z'],
+   ['操作','.navigation-settings','M8 3v9l3-2 4 8 3-2-4-7 4-1z']
+  ];
+  for(const [label,selector,path] of sections){
+   const button=document.createElement('button');button.type='button';
+   button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+   button.append(label);button.onclick=()=>{
+    const section=d.querySelector(selector),detail=section.closest('details');if(detail)detail.open=true;
+    section.scrollIntoView({block:'start'});section.querySelector('button,input,select')?.focus({preventScroll:true});
+   };index.append(button);
+  }
+  d.querySelector('.appearance-body').prepend(index);
   if(savedPresets().length){const own=d.querySelector('.appearance-saved'),heading=d.querySelector('.appearance-presets').previousElementSibling;heading.before(own)}
   document.body.append(d);let p=read();const opening={appearance:read(),ui:interfacePrefs(),navigation:navigationPrefs()},presets=d.querySelector('.appearance-presets'),owns=()=>d.isConnected&&d.open&&document.getElementById('appearanceDialog')===d;
   // Modal controls keep native editing and dismissal; their keys never reach canvas commands.
@@ -427,7 +461,7 @@ SOFTWARE.
    d.querySelector('#appearanceOverviewAt').value=p.overviewAt;d.querySelector('#appearanceOverviewFont').value=p.overviewFont;
    for(const id of ['appearanceOverviewPreset','appearanceOverviewAt','appearanceOverviewFont'])d.querySelector('#'+id).disabled=p.overviewMode==='original';
    d.querySelector('#appearanceOverviewPreset').value=Object.keys(overviewPresets).find(id=>overviewPresets[id].at===p.overviewAt&&overviewPresets[id].font===p.overviewFont)||'custom';
-   const ui=interfacePrefs();d.querySelector('#appearanceScale').value=Math.round(ui.scale*100);d.querySelector('#appearanceWidth').value=ui.width;labels();renderNavigation();refreshSaved();
+   const ui=interfacePrefs();d.querySelector('#appearanceScale').value=Math.round(ui.scale*100);d.querySelector('#appearanceWidth').value=ui.width;labels();renderNavigation();previewSizes();refreshSaved();
    if(!saved)message('浏览器无法保存这次外观；当前预览仍可使用，重新打开可能还原。');else if(save&&d.querySelector('.appearance-message').textContent.startsWith('浏览器无法保存这次外观'))message('');return saved;
   }
   d.querySelectorAll('[data-pattern]').forEach(b=>b.onclick=()=>{p.pattern=b.dataset.pattern;update()});

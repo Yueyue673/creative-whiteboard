@@ -10,7 +10,18 @@
   '<button type="button" id="storyScriptRename" aria-expanded="false" aria-controls="storyScriptNameRow">改名</button>'+
   '<button type="button" id="storyScriptIndent" title="缩进当前行，或按 Ctrl+M">台词缩进</button></div>'+
   '<div class="story-script-editor" hidden><div class="story-script-title" id="storyScriptNameRow" hidden><input id="storyScriptTitle" maxlength="120" aria-label="剧本名称"></div>'+
-  '<textarea id="storyScriptBody" aria-label="剧本正文" maxlength="250000" spellcheck="false" placeholder="场景 1　窗边 · 内 · 日&#10;&#10;她翻过一张纸。"></textarea></div>';
+  '<textarea id="storyScriptBody" aria-label="剧本正文" maxlength="250000" spellcheck="false"></textarea></div>';
+ const scriptIcons={
+  storyScriptNew:'M12 4v16M4 12h16',
+  storyScriptClose:'M6 6l12 12M18 6 6 18',
+  storyScriptRename:'m5 15 9-9 4 4-9 9-5 1zM12 8l4 4',
+  storyScriptIndent:'M4 5h16M12 10h8M12 15h8M4 20h16M3 9l4 3-4 3'
+ };
+ for(const [id,path] of Object.entries(scriptIcons)){
+  const button=panel.querySelector('#'+id),label=button.textContent;
+  button.setAttribute('aria-label',label);button.title=button.title||label;
+  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+ }
  document.querySelector('main').append(panel);
  const pick=$('storyScriptPick'),title=$('storyScriptTitle'),body=$('storyScriptBody'),create=$('storyScriptNew'),indent=$('storyScriptIndent');
  const editor=panel.querySelector('.story-script-editor'),rename=$('storyScriptRename'),nameRow=$('storyScriptNameRow');
@@ -102,12 +113,12 @@
  function newDraft(){
   if(!writable()||drafts().length>=30)return;
   rememberWritingPosition();
-  const item={id:uid(),title:'新剧本',text:''};
+  const item={id:uid(),title:'',text:''};
   board.storyDrafts=[...drafts(),item];
   board.storyActiveDraft=item.id;
   sync();
   change();
-  showName(true);
+  body.focus();
  }
  create.onclick=newDraft;
  $('storyScriptClose').onclick=close;

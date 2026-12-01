@@ -28,3 +28,23 @@ function contentSurfaceStyle(n){const paper=paperSurface(n);return paper?'--pape
 (()=>{const before=noteMarkup;noteMarkup=function(n){const extra=contentSurfaceClass(n);return before(n)
  .replace('class="node ','class="node '+(extra?extra+' ':''))
  .replace('style="','style="'+contentSurfaceStyle(n))}})();
+document.addEventListener('DOMContentLoaded',()=>{
+ const tools={
+  '#add':'M5 3h14v12l-5 6H5z M14 21v-6h5',
+  '#addTable':'M3 5h18v14H3z M3 10h18 M3 14h18 M10 5v14',
+  '#import':'M12 3v11m-4-4 4 4 4-4 M4 14v5h16v-5',
+  '#undo':'m9 5-5 5 5 5 M5 10h9a5 5 0 0 1 5 5v3',
+  '#redo':'m15 5 5 5-5 5 M19 10h-9a5 5 0 0 0-5 5v3',
+  '#collectToLibrary':'M3 7h7l2 2h9v10H3z M3 7V5h7l2 2h7',
+  '#drawingTools>summary':'m4 16 10-11 4 4-10 11-5 1z M12 7l4 4',
+  '#addDocument':'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6'
+ };
+ for(const [selector,path] of Object.entries(tools)){
+  const control=document.querySelector('#creationDock '+selector);
+  if(!control)continue;
+  control.title=control.title||control.getAttribute('aria-label')||control.textContent;
+  control.classList.add('archive-tool');
+  const drawing='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'+path+'" fill="none" stroke="black" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  control.style.setProperty('--tool-mark','url("data:image/svg+xml,'+encodeURIComponent(drawing)+'")');
+ }
+});

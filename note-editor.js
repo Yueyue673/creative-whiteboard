@@ -904,15 +904,44 @@
  const appearance=window.whiteboardAppearance?.read?.();let preferences=normalisePreferences({mode:appearance?.overviewMode,at:appearance?.overviewAt,font:appearance?.overviewFont});
  window.addEventListener('creative-overview-preferences',event=>{preferences=normalisePreferences(event.detail);distance(true)});
  const fullName=document.createElement('aside');fullName.id='spaceTitlePreview';fullName.className='space-title-preview';fullName.hidden=true;fullName.setAttribute('aria-hidden','true');fullName.innerHTML='<p></p><small>点击查看原便签</small>';canvas.append(fullName);let peekButton=null,dismissedName=null;
- function hideName(){fullName.hidden=true;fullName.querySelector('p').textContent='';peekButton=null}
+ function hideName(){fullName.hidden=true;fullName.querySelector('.space-contact')?.remove();fullName.querySelector('p').textContent='';peekButton=null}
+ function contact(el,n){
+  const preview=document.createElement('div');preview.className='space-contact';
+  const picture=el.querySelector('.inner img[src]');
+  if(picture){
+   const image=new Image();image.alt='';image.src=picture.currentSrc||picture.src;preview.append(image);
+  }else if(n.type==='table'){
+   const table=document.createElement('table');
+   for(const row of [n.columns||[],...(n.rows||[]).slice(0,3)]){
+    const tr=table.insertRow();
+    for(const value of row.slice(0,4))tr.insertCell().textContent=String(value??'').slice(0,26);
+   }
+   preview.append(table);
+  }else if(n.body&&n.body.trim()!==label(n)){
+   const excerpt=document.createElement('div');excerpt.className='space-excerpt';excerpt.textContent=n.body.slice(0,240);preview.append(excerpt);
+  }
+  return preview.childElementCount?preview:null;
+ }
  function showName(button,n,source,sourceId){
   const el=button.parentElement;if(button===dismissedName||source!==board||sourceId!==boardId||!board.nodes.includes(n)||loading||blocked||gesture||button.hidden||!el?.isConnected||el.parentElement!==$('nodes')||elements.get(el)!==button||!canvas.classList.contains('space-overview')||$('dialog').open)return;
   const bounds=canvas.getBoundingClientRect(),r=button.getBoundingClientRect(),width=Math.max(1,Math.min(320,bounds.width-16));
   dismissedName=null;peekButton=button;fullName.querySelector('p').textContent=label(n);fullName.style.width=width+'px';fullName.style.maxHeight=Math.max(1,Math.min(240,bounds.height-16))+'px';fullName.hidden=false;
+  fullName.querySelector('.space-contact')?.remove();
+  const miniature=contact(el,n);if(miniature)fullName.prepend(miniature);
   const height=fullName.offsetHeight,left=Math.max(8,Math.min(r.left-bounds.left,bounds.width-width-8)),below=r.bottom-bounds.top+8,above=r.top-bounds.top-height-8;
   fullName.style.left=left+'px';fullName.style.top=Math.max(8,Math.min(below+height<=bounds.height-8?below:above,bounds.height-height-8))+'px';
  }
  canvas.addEventListener('pointerdown',hideName,true);window.addEventListener('blur',hideName);window.addEventListener('resize',hideName);window.addEventListener('creative-board-loading',hideName);
+ canvas.addEventListener('pointerover',event=>{
+  if(gesture||event.buttons||event.pointerType==='touch'||!canvas.classList.contains('space-overview'))return;
+  const el=event.target.closest('.space-illustrated'),button=el&&elements.get(el);
+  if(!button||el.contains(event.relatedTarget))return;
+  const n=board?.nodes.find(n=>n.id===el.dataset.id);if(n)showName(button,n,board,boardId);
+ });
+ canvas.addEventListener('pointerout',event=>{
+  const el=event.target.closest('.space-illustrated');
+  if(el&&!el.contains(event.relatedTarget)&&peekButton===elements.get(el)&&document.activeElement!==peekButton)hideName();
+ });
  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!fullName.hidden&&!gesture){event.preventDefault();event.stopImmediatePropagation();dismissedName=peekButton;hideName()}},true);
  function label(n){const title=String(n.title||'').trim();return title||String(n.body||'').trim().split(/\r?\n/)[0]||(n.type==='table'?'空白表格':'空白便签')}
  function open(id){
@@ -928,7 +957,9 @@
   const lookup=new Map(board.nodes.map(n=>[n.id,n]));
   for(const el of $('nodes').children){
    const n=lookup.get(el.dataset.id);if(!n||n.type==='frame')continue;
-   if(!el.classList.contains('paper-card')){elements.get(el)?.remove();elements.delete(el);continue}
+   const illustrated=!n.canvasObject&&!n.mediaId&&(n.type==='image'||n.type==='table'||n.type==='note'&&n.images?.length>0);
+   el.classList.toggle('space-illustrated',illustrated);
+   if(!el.classList.contains('paper-card')&&!illustrated){elements.get(el)?.remove();elements.delete(el);continue}
    let button=elements.get(el);
    if(!button){button=document.createElement('button');button.type='button';button.className='space-card-label inline-ui';button.onclick=e=>{e.stopPropagation();open(el.dataset.id)};el.append(button);elements.set(el,button)}
    const text=label(n);if(button.textContent!==text||!button.querySelector('.space-card-name')){const name=document.createElement('span');name.className='space-card-name';name.textContent=text;button.replaceChildren(name)}

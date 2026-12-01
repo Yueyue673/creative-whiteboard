@@ -222,6 +222,9 @@ function drawChoices(){
   path.className='board-choice-location';path.textContent=location;path.title=location;
   meta.className='board-choice-state';meta.textContent=model.tabs.some(t=>t.boardId===b.id)?'已打开':b.count+' 块内容';
   btn.title=b.name+'\n'+location;btn.dataset.boardChoice=b.id;btn.append(name,meta,path);btn.onclick=()=>finishPicker(b.id);list.append(btn);
+  if(b.thumbnail?.startsWith('data:image/svg+xml;base64,')){
+   const image=new Image();image.className='board-miniature';image.loading='lazy';image.alt='';image.src=b.thumbnail;btn.prepend(image);
+  }
  }
  if(!list.children.length)list.textContent='没有找到，可以新建一张白板。';
 }

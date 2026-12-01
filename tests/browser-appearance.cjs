@@ -142,7 +142,7 @@ const {spawn} = require('child_process'), assert = require('assert'), {chromium}
       assert((await contrast('.connector.selected .connector-line', '#canvas', 'stroke')).ratio >= 3,
         'The selected connection also stays visible against the canvas');
       await page.evaluate(() => document.querySelector('[data-id="own-note"] .port').classList.add('connector-snap'));
-      assert((await contrast('.connector-snap', '#canvas', 'borderColor')).ratio >= 3, 'The active connection endpoint stays visible');
+      assert((await contrast('.connector-snap', '#canvas', 'backgroundColor','::before')).ratio >= 3, 'The active connection endpoint stays visible');
       await page.evaluate(() => document.querySelector('.connector-snap').classList.remove('connector-snap'));
     }
     for (const preset of ['resolve', 'paper', 'slate','sand','forest','iris']) {

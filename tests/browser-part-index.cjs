@@ -1,0 +1,134 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {spawn}=require('node:child_process');
+const {chromium}=require('playwright');
+
+async function run(){
+ const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'part-index-'));
+ const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
+ const server=spawn(process.env.PYTHON||'python',['server.py'],{cwd:root,windowsHide:true,env:{...process.env,CREATIVE_BOARD_DATA_DIR:temp,CREATIVE_BOARD_PORT:String(port)}});
+ let browser;
+ try{
+  for(let i=0;;i++){
+   try{if((await fetch(base+'/api/health')).ok)break}catch{}
+   assert(i<80);await new Promise(r=>setTimeout(r,100));
+  }
+  const sample=JSON.parse(await fs.readFile(path.join(root,'examples/window-story-study.json'),'utf8'));
+  const put=await fetch(base+'/api/boards/index-test',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
+  assert.equal(put.status,200);
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  const page=await browser.newPage({viewport:{width:1360,height:860},reducedMotion:'reduce'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const proof=async name=>{if(process.env.INDEX_PROOF)await page.screenshot({path:path.join(process.env.INDEX_PROOF,name+'.png')})};
+  await page.goto(base+'/?board=index-test');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='index-test'&&!pane(current()).state().loading);
+  const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const node=id=>frame.locator('#nodes>[data-id="'+id+'"]');
+  await frame.locator('#fit').click();
+  const init=await frame.evaluate(()=>clone({edges:board.edges,nodes:board.nodes.map(n=>[n.id,n.storyParent])}));
+  await node('story-middle').locator('h3').dblclick();
+  await frame.locator('#partBody').fill('听到脚步，镜头才转向窗边。');
+  await frame.locator('#dialogActions').getByRole('button',{name:'保存',exact:true}).click();
+  assert.equal(await node('story-middle').locator('.part-excerpt').textContent(),'听到脚步，镜头才转向窗边。');
+  assert.deepEqual(await frame.evaluate(()=>board.nodes.map(n=>[n.id,n.storyParent??null])),init.nodes,'editing a Part cannot add a canvas note');
+  const inside=await frame.evaluate(()=>{
+   const root=board.nodes.find(n=>n.id==='story-middle'),child=board.nodes.find(n=>n.id==='story-light');
+   return child.y>=root.y+80;
+  });
+  assert(inside,'the paragraph reserves space before its children');
+  const live=await frame.evaluate(()=>[...document.querySelectorAll('[data-story-role=part]')].every(el=>{
+   const group=[...document.querySelectorAll('[data-story-owner]')].find(g=>g.dataset.storyOwner===el.dataset.id);
+   return group?.querySelector('.story-stem')&&group.querySelector('.story-hub')&&
+    [...group.querySelectorAll('path')].every(p=>getComputedStyle(p).strokeDasharray==='none');
+  }));
+  assert(live,'empty, nested and occupied Parts share the same solid outlet');
+  const mouse=page.mouse;
+  const heading=async id=>{const b=await node(id).locator('h3').boundingBox();return [b.x+b.width*.45,b.y+b.height*.5]};
+  await frame.locator('#fit').click();
+  await mouse.move(...await heading('story-light'));await mouse.down();
+  await mouse.move(...await heading('story-end'),{steps:14});
+  assert.equal(await frame.evaluate(()=>gesture?.drop?.parentId),null,'the pointer previews the top-level row');
+  await mouse.up();
+  assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='story-light').storyParent??null),null);
+  await frame.locator('#fit').click();
+  const bodyRect=await node('story-middle').locator('.part-excerpt').boundingBox();
+  await mouse.move(...await heading('story-light'));await mouse.down();
+  // Use the paper body under the heading as the recipient, after it gave up its child.
+  const parentBox=await node('story-middle').boundingBox();
+  await mouse.move(bodyRect.x+8,parentBox.y+parentBox.height*.42,{steps:18});
+  assert.match(await frame.locator('.story-drop-status').textContent(),/放入/);
+  await mouse.up();
+  assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='story-light').storyParent),'story-middle');
+  assert.deepEqual(await frame.evaluate(()=>clone(board.edges)),init.edges);
+  assert.deepEqual(await frame.evaluate(()=>board.nodes.map(n=>[n.id,n.storyParent??null])),init.nodes);
+  assert(await frame.evaluate(()=>persist()));
+  await proof('workbench');
+  await page.locator('.add-tab:visible').first().click();
+  const thumbnail=page.locator('[data-board-choice=index-test] img');
+  await thumbnail.waitFor();
+  assert(await thumbnail.evaluate(async i=>{await i.decode();return i.naturalWidth>0}));
+  await proof('chooser');await page.keyboard.press('Escape');
+  await page.locator('#shellMore summary').click();await page.locator('#shellMore [data-command=settings]').click();
+  const settings=page.locator('#appearanceDialog');
+  await settings.getByRole('navigation',{name:'设置分区'}).getByRole('button',{name:'底纹'}).click();
+  await settings.locator('[data-pattern=dots]').click();
+  assert.equal(await settings.locator('[data-pattern=dots]').getAttribute('aria-pressed'),'true');
+  await proof('paper-settings');
+  await settings.getByRole('navigation',{name:'设置分区'}).getByRole('button',{name:'布局'}).click();
+  const width=settings.locator('#appearanceWidth'),before=await width.inputValue();await width.focus();await width.press('ArrowRight');
+  assert.notEqual(await width.inputValue(),before);
+  assert.equal(await settings.locator('.setting-pane-sample').evaluate(el=>el.style.getPropertyValue('--sample-sidebar')),Math.round(Number(await width.inputValue())/11)+'%');
+  await proof('sliders');
+  await settings.locator('#appearanceDone').click();
+  await page.reload();await page.waitForFunction(()=>pane(current())?.state()?.boardId==='index-test'&&!pane(current()).state().loading);
+  const reopened=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  assert.equal(await reopened.locator('[data-id=story-middle] .part-excerpt').textContent(),'听到脚步，镜头才转向窗边。');
+  assert.deepEqual(await reopened.evaluate(()=>clone(board.edges)),init.edges);
+  // Pull the only child out, which collapses its former parent to a single tab.
+  const lone={...sample,nodes:sample.nodes.filter(n=>['story-middle','story-light','story-end'].includes(n.id)),edges:[]};
+  const putLone=await fetch(base+'/api/boards/only-child',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(lone)});
+  assert.equal(putLone.status,200);
+  await page.setViewportSize({width:480,height:780});
+  await page.goto(base+'/?board=only-child');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='only-child'&&!pane(current()).state().loading);
+  const narrow=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  await narrow.locator('#fit').click();
+  const aim=async id=>{
+   const rect=await narrow.locator('[data-id="'+id+'"] h3').boundingBox();
+   return [rect.x+rect.width*.35,rect.y+rect.height*.55];
+  };
+  await mouse.move(...await aim('story-light'));await mouse.down();await mouse.move(...await aim('story-end'),{steps:14});await mouse.up();
+  assert.equal(await narrow.evaluate(()=>board.nodes.find(n=>n.id==='story-light').storyParent??null),null);
+  await narrow.locator('#fit').click();
+  await mouse.move(...await aim('story-light'));await mouse.down();await mouse.move(...await aim('story-middle'),{steps:14});
+  const slot=narrow.locator('.story-nest-slot[data-story-target=story-middle]');
+  await slot.waitFor({state:'visible',timeout:2500});const rect=await slot.boundingBox();
+  await mouse.move(rect.x+rect.width/2,rect.y+rect.height/2,{steps:8});await mouse.up();
+  assert.equal(await narrow.evaluate(()=>board.nodes.find(n=>n.id==='story-light').storyParent),'story-middle');
+  await page.keyboard.press('Control+z');
+  assert.equal(await narrow.evaluate(()=>board.nodes.find(n=>n.id==='story-light').storyParent??null),null);
+  const imageNote={id:'photo',type:'note',title:'窗框',images:[{data:sample.nodes.find(n=>n.type==='image').image}],x:40,y:60,w:300,h:240,sizeMode:'manual'};
+  const table={id:'grid',type:'table',title:'片段对照',columns:['镜头','声音'],rows:[['窗','雨']],x:380,y:70,w:320,h:200};
+  const mixed={...sample,nodes:[imageNote,table],edges:[],view:{x:75,y:80,z:.4}};
+  assert.equal((await fetch(base+'/api/boards/contact-sheet',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(mixed)})).status,200);
+  await page.goto(base+'/?board=contact-sheet');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='contact-sheet'&&!pane(current()).state().loading);
+  const contact=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const selector=contact.locator('[data-id=photo] .space-card-label');
+  await selector.waitFor({state:'visible',timeout:3000});
+  await selector.hover();
+  const photo=contact.locator('#spaceTitlePreview img');
+  await photo.waitFor({state:'visible',timeout:2000});
+  assert(await photo.evaluate(async im=>{await im.decode();return im.naturalWidth>0&&getComputedStyle(im).objectFit==='contain'}));
+  await proof('photo-preview');
+  await contact.locator('[data-id=grid] .space-card-label').focus();
+  assert.deepEqual(await contact.locator('#spaceTitlePreview td').allTextContents(),['镜头','声音','窗','雨']);
+  assert.deepEqual(errors,[]);
+  console.log('Part prose, promotion and return, solid outlets, preserved links, board thumbnails, settings previews and reopen verified.');
+ }finally{
+  if(browser)await browser.close();
+  if(server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r))}
+  if(path.dirname(await fs.realpath(temp))===await fs.realpath(os.tmpdir()))await fs.rm(temp,{recursive:true,force:true});
+ }
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

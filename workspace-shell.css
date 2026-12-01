@@ -13,6 +13,10 @@
 #boardChoices .board-choice-state{grid-column:2;grid-row:1/3;white-space:nowrap;font-size:12px;color:var(--ui-muted)}
 /* Keep short names recognizable; overflow stays in the one-row tab strip. */
 .tab{min-width:160px}.tabs{overscroll-behavior-x:contain}
+#boardChoices button:has(.board-miniature){grid-template-columns:clamp(54px,14vw,88px) minmax(0,1fr) auto;column-gap:11px}
+#boardChoices .board-miniature{grid-column:1;grid-row:1/3;display:block;width:100%;aspect-ratio:108/64;border:1px solid var(--ui-line);border-radius:3px;box-sizing:border-box}
+#boardChoices button:has(.board-miniature) .board-choice-name,#boardChoices button:has(.board-miniature) .board-choice-location{grid-column:2}
+#boardChoices button:has(.board-miniature) .board-choice-state{grid-column:3}
 
 /* A background failure uses the existing status slot, without widening it. */
 #shellStatus .other-board-issue{display:block;width:100%;max-width:100%;min-height:44px;padding:0 4px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--ui-accent);font:inherit;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}

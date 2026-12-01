@@ -1,5 +1,42 @@
 """Pure document validation shared by the desktop and hosted services."""
 import math
+import base64
+
+
+def board_thumbnail(board):
+ """A small, content-free map for the board chooser. No filenames or media URLs."""
+ nodes = [n for n in board.get('nodes', []) if isinstance(n, dict) and
+          all(isinstance(n.get(k), (int, float)) and abs(n[k]) < 1e9 for k in ('x','y','w','h'))
+          and n['w'] > 0 and n['h'] > 0]
+ if len(nodes) > 32:
+  nodes = [nodes[i * (len(nodes)-1) // 31] for i in range(32)]
+ shapes = ['<rect width="108" height="64" rx="3" fill="#f3eee1"/>']
+ if nodes:
+  x, y = min(n['x'] for n in nodes), min(n['y'] for n in nodes)
+  w = max(n['x']+n['w'] for n in nodes)-x
+  h = max(n['y']+n['h'] for n in nodes)-y
+  scale = min(96/w, 52/h)
+  positions = {}
+  papers = []
+  for n in sorted(nodes, key=lambda item: item.get('type') != 'frame'):
+   a, b = (108-w*scale)/2+(n['x']-x)*scale, (64-h*scale)/2+(n['y']-y)*scale
+   c, d = max(1,n['w']*scale), max(1,n['h']*scale)
+   pos = (a+c/2,b+d/2)
+   if isinstance(n.get('id'),str): positions[n['id']] = pos
+   kind = n.get('type')
+   tone = {'frame':'#dfd6bc','image':'#8eaaa0','table':'#adc0c7'}.get(kind,'#f9f3dc')
+   papers.append(f'<rect x="{a:.2f}" y="{b:.2f}" width="{c:.2f}" height="{d:.2f}" rx=".7" fill="{tone}" stroke="#756f60" stroke-width=".7"/>')
+   if kind=='frame' or d>6 and c>8:
+    papers.append(f'<path d="M{a+1:.2f} {b+1.5:.2f}h{max(0,c*.55-1):.2f}" stroke="#686b59" stroke-width="1"/>')
+  for edge in board.get('edges',[])[:128]:
+   if not isinstance(edge,dict):continue
+   a,b = positions.get(str(edge.get('from'))),positions.get(str(edge.get('to')))
+   if a and b: shapes.append(f'<path d="M{a[0]:.2f} {a[1]:.2f}L{b[0]:.2f} {b[1]:.2f}" fill="none" stroke="#6c8177" stroke-width=".9"/>')
+  shapes.extend(papers)
+ else:
+  shapes.append('<path d="M40 15h22l7 7v27H40z M62 15v8h7" fill="none" stroke="#a69f88"/>')
+ svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 64">'+''.join(shapes)+'</svg>'
+ return 'data:image/svg+xml;base64,'+base64.b64encode(svg.encode('ascii')).decode('ascii')
 
 def valid_canvas_object(node):
  import re

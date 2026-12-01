@@ -1,4 +1,5 @@
 import json
+from board_schema import board_thumbnail
 from functools import wraps
 
 from django.conf import settings
@@ -76,7 +77,7 @@ def boards(request, workspace_id):
     rows = []
     query = WorkspaceDocument.objects.filter(workspace_id=workspace_id, kind="board", deleted_at__isnull=True).order_by("-updated_at")
     for document in query.iterator(chunk_size=20):
-        rows.append({"id": document.key, "name": document.value["name"], "count": len(document.value["nodes"]), "folder": document.value.get("folder", ""), "updated": document.updated_at.timestamp()})
+        rows.append({"id": document.key, "name": document.value["name"], "count": len(document.value["nodes"]), "folder": document.value.get("folder", ""), "updated": document.updated_at.timestamp(), "thumbnail":board_thumbnail(document.value)})
     return JsonResponse(rows, safe=False)
 
 

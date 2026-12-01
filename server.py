@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 import json, hashlib, os, re, threading, uuid, math
 from app_paths import APP_ROOT, DATA_ROOT
+from board_schema import board_thumbnail
 ROOT=DATA_ROOT
 DATA=ROOT/'内容'
 LOCK=threading.Lock()
@@ -80,7 +81,7 @@ class Handler(AssetMixin, BaseHTTPRequestHandler):
    rows=[]
    for f in DATA.glob('*.json'):
     try:
-     raw=f.read_bytes();b=json.loads(raw);rows.append({'id':f.stem,'name':b['name'],'count':len(b['nodes']),'folder':b.get('folder',''),'updated':f.stat().st_mtime})
+     raw=f.read_bytes();b=json.loads(raw);rows.append({'id':f.stem,'name':b['name'],'count':len(b['nodes']),'folder':b.get('folder',''),'updated':f.stat().st_mtime,'thumbnail':board_thumbnail(b)})
     except Exception:pass
    self.reply(200,sorted(rows,key=lambda x:x['updated'],reverse=True));return
   m=re.fullmatch(r'/api/boards/([a-zA-Z0-9_-]{1,100})',p)

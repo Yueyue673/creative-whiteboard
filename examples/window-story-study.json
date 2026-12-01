@@ -199,13 +199,5 @@
   "storyOrigin": {
     "x": 0,
     "y": 0
-  },
-  "storyDrafts": [
-    {
-      "id": "window-sequence",
-      "title": "窗边 · 第一稿",
-      "text": "内景　窗边　午后\n\n一张纸被折过两次。她把它翻过来，纸背的折痕在窗框的影子里亮起。\n\n    她（低声）\n    原来在这里。\n\n内景　走廊　连续\n\n门还没动，先听见门轴轻轻响了一声。光从门缝里移开。\n\n切回窗边。纸还在原处，这次只停一拍。"
-    }
-  ],
-  "storyActiveDraft": "window-sequence"
+  }
 }

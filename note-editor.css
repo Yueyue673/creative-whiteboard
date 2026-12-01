@@ -251,3 +251,18 @@ body #nodes .inner.live-layout>.inline-toolbar>#inlineDone{border-color:transpar
 .note-link-row .note-link-location,.note-reference-choice .note-link-location{white-space:normal;overflow-wrap:anywhere;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 
 .note-tools .note-format-selection{margin:0 0 12px;color:var(--ui-text);font-size:12px}
+
+.space-title-preview:has(.space-contact){gap:5px;padding:7px 8px;border-radius:3px}
+.space-title-preview:has(.space-contact) small{display:none}
+.space-contact{overflow:hidden;min-height:0}
+.space-contact img{display:block;width:100%;height:min(128px,20vh);object-fit:contain;background:var(--ui-canvas)}
+.space-contact table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}
+.space-contact td{border:1px solid var(--ui-line);padding:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.space-excerpt{font-family:var(--paper-body-family,inherit);white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#canvas.space-overview #nodes>.node.space-illustrated:not(:has(.live-layout))>.inner{visibility:visible}
+#canvas.space-overview #nodes>.node.space-illustrated>.space-card-label:not([hidden]){
+ top:2px;left:auto;right:2px;width:19px;height:19px;min-height:0;transform-origin:top right;overflow:hidden;opacity:0
+}
+#canvas.space-overview #nodes>.node.space-illustrated:is(:hover,:focus-within)>.space-card-label{opacity:1;background:var(--ui-panel)!important}
+.space-illustrated .space-card-label .space-card-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.space-illustrated .space-card-label::before{content:"⤢";display:block;font:14px/16px sans-serif;text-align:center}

@@ -55,7 +55,7 @@ async function run(){
   await savedWindow.close();
   await theme('archive-paper');
   const heading=frame.locator('[data-id="given-part"].story-root h3');
-  assert.match(await heading.evaluate(el=>getComputedStyle(el).clipPath),/^polygon\(/);
+  assert.match(await heading.evaluate(el=>getComputedStyle(el).clipPath),/^(shape|polygon)\(/);
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);
@@ -77,7 +77,7 @@ async function run(){
   assert.equal(initialGraph.zoom,1);
   assert(overviewGraph.zoom<.55);
   assert.equal(initialGraph.manual.dash,'none');
-  assert.notEqual(initialGraph.guide.dash,'none');
+  assert.equal(initialGraph.guide.dash,'none');
   assert.notEqual(initialGraph.manual.color,initialGraph.guide.color);
   assert.match(initialGraph.manual.marker,/#connectorArrow/);
   assert.equal(initialGraph.arrow,'context-stroke','a manual arrow must use the same ink as its own path');
@@ -314,6 +314,8 @@ async function run(){
   assert(firstPosition.start>0&&firstPosition.end>firstPosition.start&&firstPosition.top>0);
   await scriptFrame.locator('#storyScriptNew').click();
   const scriptName=scriptFrame.locator('#storyScriptTitle');
+  assert(await body.evaluate(el=>document.activeElement===el&&!el.value&&!el.placeholder));
+  await scriptFrame.locator('#storyScriptRename').click();
   assert(await scriptName.evaluate(el=>document.activeElement===el));
   await scriptName.fill('第二份稿');
   await scriptName.press('Enter');

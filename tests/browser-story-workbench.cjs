@@ -421,6 +421,8 @@ async function run(){
   assert(inserted.images?.length||inserted.image);
   await menu('打开剧本');
   await frame.getByRole('button',{name:'新建',exact:true}).click();
+  assert(await frame.locator('#storyScriptBody').evaluate(el=>el===document.activeElement&&!el.value&&!el.placeholder));
+  await frame.locator('#storyScriptRename').click();
   await frame.getByRole('textbox',{name:'剧本名称'}).fill('窗边');
   let draft=frame.getByRole('textbox',{name:'剧本正文'});
   await draft.fill('场景一　窗边 · 内 · 日\n\n她翻过一张纸。\n小林：先听。');
