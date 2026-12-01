@@ -624,6 +624,17 @@
  tools.innerHTML='<summary>创作节点</summary><div class="story-tool-list"></div>';
  const menu=tools.lastElementChild;
  $('creationDock').after(tools);
+ function fitToolList(){
+  if(tools.open)menu.style.maxHeight=Math.max(0,canvas.clientHeight-tools.offsetTop-menu.offsetTop-6)+'px';
+ }
+ new ResizeObserver(fitToolList).observe(canvas);
+ tools.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!tools.open)return;
+  event.preventDefault();
+  event.stopPropagation();
+  tools.open=false;
+  tools.firstElementChild.focus({preventScroll:true});
+ });
  function action(label,run,container=menu){
   const button=document.createElement('button');
   button.type='button';
@@ -669,6 +680,8 @@
    placementMenu.append(reference);
   }else placementMenu.removeAttribute('aria-labelledby');
   for(const [label,run] of actions)action(label,run,placementMenu);
+  fitToolList();
+  menu.scrollTop=0;
  });
  action('新建灵感卡',()=>{if(enabled())addNote(undefined,{storyFit:true})});
  action('新建灵感文件夹',()=>createFrame('folder'));

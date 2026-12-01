@@ -260,7 +260,7 @@ function handleWorkspaceWheel(e){
  }
  if(e.ctrlKey||e.metaKey){e.preventDefault();e.stopImmediatePropagation();if(target?.closest('.web-navigation-cover'))return;if(target?.closest('#canvas')){const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);zoom(Math.exp(-Math.max(-200,Math.min(200,dy))*0.004*(window.whiteboardNavigation?.read().zoomSpeed||1)),e.clientX,e.clientY)}return}
  if(!target?.closest('#canvas'))return;
- if(target.closest('#canvasTools,#creationDock,#textSizeTools')){e.stopImmediatePropagation();return}
+ if(target.closest('#canvasTools,#creationDock,#textSizeTools,.story-tool-list')){e.stopImmediatePropagation();return}
  const scroller=target.closest('.edit-scroll,.table-scroll,.cell-images,.inner');
  if(scroller){e.stopImmediatePropagation();return}
  e.preventDefault();e.stopImmediatePropagation();const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;view().x-=(e.deltaX+(e.shiftKey?e.deltaY:0))*unit;view().y-=(e.shiftKey?0:e.deltaY)*unit;moveView();change(true)

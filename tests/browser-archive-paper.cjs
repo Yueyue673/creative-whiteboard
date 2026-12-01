@@ -268,7 +268,9 @@ async function run(){
   await cardContext.close();
 
   const firstDraft={id:'first-draft',title:'第一份稿',text:Array.from({length:45},(_,i)=>'场景 '+(i+1)+'　窗灯亮了一次。').join('\n')};
-  const scriptBoard={...item,name:'分栏剧本验收',storyDrafts:[firstDraft],storyActiveDraft:firstDraft.id};
+  const scriptBoard={...item,name:'分栏剧本验收',nodes:[...item.nodes,
+   {id:'given-next',type:'frame',storyRole:'part',storyOrder:1,title:'下一段',x:230,y:20,w:130,h:42}],
+   view:{...item.view,x:255},storyDrafts:[firstDraft],storyActiveDraft:firstDraft.id};
   const writtenScript=await fetch(base+'/api/boards/script-flow',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(scriptBoard)});
   assert.equal(writtenScript.status,200);
   const scriptContext=await browser.newContext({viewport:{width:840,height:840},reducedMotion:'reduce'});
@@ -336,6 +338,55 @@ async function run(){
   assert.equal(await scriptFrame.locator('#storyScriptPick').inputValue(),firstDraft.id);
   assert.equal(await scriptFrame.locator('#storyScriptBody').inputValue(),firstDraft.text);
   assert(await scriptPage.locator('.right-empty').isVisible());
+  for(const [width,height] of [[420,650],[320,650],[420,1440]]){
+   if(width===320)await scriptPage.locator('#splitToggle').click();
+   await scriptPage.setViewportSize({width:width===320?320:width*2,height});
+   if(height===1440)await scriptPage.locator('#splitToggle').click();
+   await scriptFrame.waitForFunction(width=>canvas.clientWidth===width,width,{timeout:5000});
+   await scriptFrame.locator('#fit').click();
+   await scriptFrame.locator('[data-id=given-part] h3').click();
+   const toggle=scriptFrame.locator('.story-tools summary'),toolList=scriptFrame.locator('.story-tool-list');
+   const last=toolList.getByRole('button',{name:'打开剧本',exact:true});
+   const snapshot=()=>scriptFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,drafts:board.storyDrafts,view:view(),
+    canvasScroll:canvas.scrollTop,scriptScroll:$('storyScriptBody').scrollTop}));
+   const beforeMenu=await snapshot();
+   const menuFits=()=>toolList.evaluate(el=>el.getBoundingClientRect().bottom<=canvas.getBoundingClientRect().bottom);
+   const canClickLast=()=>last.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+   await toggle.click();
+   await toolList.getByRole('group',{name:'开场',exact:true}).waitFor();
+   await scriptFrame.waitForFunction(()=>{
+    const list=document.querySelector('.story-tool-list');
+    return Math.abs(list.getBoundingClientRect().bottom-canvas.getBoundingClientRect().bottom)<=7||
+     list.scrollHeight-list.clientHeight<=1;
+   },null,{timeout:5000});
+   assert(await menuFits(),'the open menu should fit inside the shortened canvas');
+   const menuSize=await toolList.evaluate(el=>({scroll:el.scrollHeight,visible:el.clientHeight,canvas:canvas.clientHeight,max:el.style.maxHeight}));
+   const overflows=menuSize.scroll-menuSize.visible>1;
+   assert.equal(overflows,height===650,JSON.stringify({width,height,menuSize}));
+   if(overflows){
+    await toolList.hover({position:{x:30,y:30}});
+    await scriptPage.mouse.wheel(0,650);
+    await scriptFrame.waitForFunction(()=>document.querySelector('.story-tool-list').scrollTop>0);
+   }
+   assert(await canClickLast());
+   if(height===650){
+    await toggle.press('Escape');
+    assert.equal(await toolList.isVisible(),false);
+    await toggle.press('Enter');
+    await toolList.waitFor();
+    const count=await toolList.getByRole('button').count();
+    for(let i=0;i<=count&&!(await last.evaluate(el=>el===document.activeElement));i++)await scriptPage.keyboard.press('Tab');
+    assert(await last.evaluate(el=>el===document.activeElement),'Tab reaches the last action in the scrollable menu');
+    assert(await canClickLast());
+    await scriptPage.keyboard.press('Escape');
+    assert.equal(await toolList.isVisible(),false);
+    assert(await toggle.evaluate(el=>el===document.activeElement));
+   }else await toggle.click();
+   assert.deepEqual(await snapshot(),beforeMenu);
+  }
   await scriptContext.close();
   await theme('resolve');
   assert.equal(await authored(),before);
