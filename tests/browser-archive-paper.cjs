@@ -71,6 +71,13 @@ async function run(){
     label:path.parentElement.querySelector('text').getAttribute('aria-label')};
   });
   const initialGraph=await graph();
+  const captionPaper=relation.locator('..').locator('.relation-caption-paper');
+  assert(await captionPaper.evaluate(paper=>{
+   const box=paper.getBBox(),ink=paper.nextElementSibling.getBBox();
+   return box.x<ink.x&&box.x+box.width>ink.x+ink.width&&
+    getComputedStyle(paper).display!=='none'&&getComputedStyle(paper).pointerEvents==='none';
+  }),'the printed caption surrounds the real text and leaves the gesture layer clear');
+  assert.equal(await frame.locator('#creationDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(51, 60, 51)');
   for(let i=0;i<5;i++)await frame.locator('#minus').click();
   const overviewGraph=await graph();
   if(process.env.ARCHIVE_EDGE_PROOF)await page.screenshot({path:process.env.ARCHIVE_EDGE_PROOF+'-overview.png'});

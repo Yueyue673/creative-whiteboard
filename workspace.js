@@ -1343,7 +1343,24 @@ function connectorLabelLines(label){
  return layout.lines;
 }
 function placeConnectorLabel(text,label,point,svg,set){
- let layout=connectorLabelLayouts.get(text);if(!layout||layout.label!==label){const lines=connectorLabelLines(label);text.replaceChildren(...lines.map(line=>{const span=svg('tspan');span.textContent=line;return span}));text.setAttribute('aria-label',label);layout={label,lines};connectorLabelLayouts.set(text,layout)}
+ let layout=connectorLabelLayouts.get(text);
+ if(!layout||layout.label!==label){
+  const lines=connectorLabelLines(label);
+  text.replaceChildren(...lines.map(line=>{const span=svg('tspan');span.textContent=line;return span}));
+  text.setAttribute('aria-label',label);
+  const paper=layout?.paper||svg('rect');
+  if(!paper.parentNode){
+   paper.setAttribute('class','relation-caption-paper');
+   paper.setAttribute('rx','2');
+   paper.setAttribute('aria-hidden','true');
+   text.before(paper);
+  }
+  const width=Math.ceil(Math.max(0,...lines.map(line=>connectorLabelMeasure.measureText(line).width)))+12;
+  set(paper,'width',width);set(paper,'height',lines.length*16+2);
+  layout={label,lines,width,paper};connectorLabelLayouts.set(text,layout);
+ }
+ set(layout.paper,'x',point.x-layout.width/2);
+ set(layout.paper,'y',point.y-22-(layout.lines.length-1)*16);
  set(text,'x',point.x);set(text,'y',point.y-9);[...text.children].forEach((span,i)=>{set(span,'x',point.x);set(span,'y',point.y-9-(layout.lines.length-1-i)*16)});
 }
 
@@ -1367,7 +1384,7 @@ drawEdges=function(changedIds=null){
   const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null),curve=connectorCurve(sides.p,sides.q,sides.from,sides.to);
   if(!el){el=svg('g');el.dataset.edge=e.id;const hit=svg('path'),line=svg('path');hit.classList.add('connector-hit');line.classList.add('connector-line');line.setAttribute('marker-end','url(#connectorArrow)');el.append(hit,line);host.append(el)}
   el.classList.add('connector');el.classList.toggle('selected',edgeId===e.id);for(const path of el.querySelectorAll('path'))set(path,'d',curve.path);
-  let text=el.querySelector('text'),title=el.querySelector('title');if(e.label){if(!text){text=svg('text');text.setAttribute('text-anchor','middle');el.append(text)}if(!title){title=svg('title');el.prepend(title)}if(title.textContent!==e.label)title.textContent=e.label;placeConnectorLabel(text,e.label,curve.mid,svg,set)}else{text?.remove();title?.remove()}
+  let text=el.querySelector('text'),title=el.querySelector('title');if(e.label){if(!text){text=svg('text');text.setAttribute('text-anchor','middle');el.append(text)}if(!title){title=svg('title');el.prepend(title)}if(title.textContent!==e.label)title.textContent=e.label;placeConnectorLabel(text,e.label,curve.mid,svg,set)}else{el.querySelector('.relation-caption-paper')?.remove();text?.remove();title?.remove()}
  }
  for(const [id,el] of existing)if(!alive.has(id))el.remove();
  connectorActions.hidden=!!selected.size||!alive.has(edgeId);

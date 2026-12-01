@@ -95,6 +95,9 @@
    el.classList.toggle('story-auto',auto(node));
    el.classList.toggle('story-card',typeof node?.storyFit==='boolean'&&['note','image'].includes(node.type));
    el.classList.toggle('story-owned-card',el.classList.contains('story-card')&&result.parents.has(el.dataset.id));
+   const shortTitle=node?.type==='note'&&node.storyFit&&/^\S{1,4}$/u.test(node.title?.trim()||'');
+   el.classList.toggle('story-word',Boolean(shortTitle&&!node.image&&!node.images?.length&&
+    ![node.body,node.annotation,node.userText,node.url].some(value=>value?.trim())));
    if(!kind)continue;
    el.dataset.storyRole=kind;
    const title=el.querySelector(':scope > .inner h3');
