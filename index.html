@@ -43,6 +43,12 @@ const snapshotHistoryBoard=(()=>{
   for(let i=0;i<nodes.value.length;i++){
    const entry=descriptor(nodes.value,String(i));if(!entry||!('value'in entry))return false;
    const n=entry.value;if(!n||typeof n!=='object')continue;
+   const image=descriptor(n,'image');
+   if(image){
+    if(!('value'in image))return false;
+    if(typeof image.value==='string')total+=image.value.length;
+    if(total>=1024*1024)return true;
+   }
    const images=descriptor(n,'images');if(!images)continue;if(!('value'in images))return false;
    if(!Array.isArray(images.value))continue;
    for(let j=0;j<images.value.length;j++){
@@ -124,9 +130,30 @@ function undoPoint(){if(typeof tableAxisIds==='function')for(const n of board.no
 const redoSession=(()=>{
  const tabId=new URLSearchParams(location.search).get('tabId')||'standalone';
  const key='creative-board-refresh-redo:'+tabId,limit=512*1024;
+ // Follow identities across an array edit. Removing one card should never copy
+ // the inline photos and draft text belonging to all the cards after it.
+ function alignArray(before,after,path,operations){
+  const identity=item=>item!==null&&typeof item==='object'?item.id??item.data:item;
+  const old=before.map(identity),wanted=after.map(identity);
+  if(old.length===wanted.length&&old.every((id,i)=>id===wanted[i]))return before;
+  let order;
+  if(old.every(id=>id!==undefined)&&wanted.every(id=>id!==undefined)&&new Set(old).size===old.length&&new Set(wanted).size===wanted.length){
+   const positions=new Map(old.map((id,i)=>[id,i]));
+   order=wanted.map(id=>positions.get(id)??-1);
+  }else if(old.length!==wanted.length){
+   // Legacy rows without IDs still retain an unchanged suffix through a splice.
+   let end=before.length,last=after.length;
+   while(end&&last&&savedValueEqual(before[end-1],after[last-1])){end--;last--}
+   if(last<after.length)order=after.map((_,i)=>i>=last?end+i-last:i<end?i:-1);
+  }
+  if(!order?.some((oldIndex,i)=>oldIndex>=0&&oldIndex!==i))return before;
+  operations.push([path,order,'order']);
+  return order.map(i=>i<0?null:before[i]);
+ }
  function changes(before,after,path,operations){
   if(before===after)return;
   if(before&&after&&typeof before==='object'&&typeof after==='object'&&Array.isArray(before)===Array.isArray(after)){
+   if(Array.isArray(before))before=alignArray(before,after,path,operations);
    if(!Array.isArray(before))for(const name of Object.keys(before)){
     if(!Object.hasOwn(after,name))operations.push([path.concat(name)]);
    }
@@ -171,14 +198,21 @@ const redoSession=(()=>{
    for(const operations of steps){
     const next=snapshotHistoryBoard(previous);
     for(const [path,...values] of operations){
-     if(!Array.isArray(path)||!path.length||!path.every(name=>typeof name==='string')||values.length>1)throw Error('Invalid redo path');
+     if(!Array.isArray(path)||!path.length||!path.every(name=>typeof name==='string'))throw Error('Invalid redo path');
      let target=next;
      for(const name of path.slice(0,-1)){
       if(!Object.hasOwn(target,name))throw Error('Missing redo target');
       target=target[name];
      }
      const name=path.at(-1);
-     if(!values.length)delete target[name];
+     if(values.length===2&&values[1]==='order'){
+      const source=Object.hasOwn(target,name)&&target[name],order=values[0];
+      if(!Array.isArray(source)||!Array.isArray(order)||!order.every(i=>Number.isInteger(i)&&i>=-1&&i<source.length))throw Error('Invalid redo order');
+      const reused=order.filter(i=>i>=0);
+      if(new Set(reused).size!==reused.length)throw Error('Duplicate redo entry');
+      target[name]=order.map(i=>i<0?null:source[i]);
+     }else if(values.length>1)throw Error('Invalid redo change');
+     else if(!values.length)delete target[name];
      else if(Array.isArray(target)){
       const value=values[0];
       if(name==='length'&&Number.isInteger(value)&&value>=0&&value<=target.length)target.length=value;

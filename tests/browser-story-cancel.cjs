@@ -162,6 +162,24 @@ async function run() {
     assert.equal(await frame.evaluate(() => sessionStorage.getItem('qa-quota-reached')), 'yes');
     assert.equal(await frame.evaluate(() => future.length), 0);
     assert.deepEqual((await (await fetch(api)).json()).nodes, expected.nodes, 'quota errors never affect the saved document');
+    // Deleting an early item shifts the indices of later notes and images.
+    // They already belong to the saved board and must not end up in session storage.
+    await part('story-open').click();
+    await page.keyboard.press('Delete');
+    await frame.waitForFunction(() => !dirty && !savePromise);
+    const deleted = await frame.evaluate(() => clone({nodes: board.nodes, edges: board.edges}));
+    assert(!deleted.nodes.some(n => n.id === 'story-open'));
+    await page.keyboard.press('Control+z');
+    await frame.waitForFunction(() => !dirty && !savePromise);
+    await page.reload();
+    frame = await waitForBoard(page);
+    const removalRecords = await page.evaluate(() => window.reopenRecord);
+    assert.equal(removalRecords.length, 1);
+    assert(!removalRecords[0].includes('data:image') && removalRecords[0].length < 6000,
+      'unchanged images and other note contents do not get copied when indices shift');
+    await frame.locator('#canvas').focus();
+    await page.keyboard.press('Control+Shift+z');
+    assert.deepEqual(await frame.evaluate(() => clone({nodes: board.nodes, edges: board.edges})), deleted);
     console.log('Held Part reorder, pending autosave, Escape, lost capture, one-step drop, two redos after reload, tab/version isolation and quota fallback passed.');
   } finally {
     if (browser) await browser.close();
