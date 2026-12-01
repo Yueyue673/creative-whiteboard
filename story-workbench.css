@@ -51,6 +51,15 @@
 #nodes>.node.story-dragged>.block-actions,#nodes>.node.story-dragged>.port{display:none}
 #nodes>.node.story-drop-target{outline:2px solid #417a70;outline-offset:2px}
 .story-ownership-lines{pointer-events:none}
+#links .story-ownership-lines .story-bank{
+ fill:color-mix(in srgb,var(--connector-ink) 5%,transparent);
+ stroke:color-mix(in srgb,var(--connector-ink) 30%,transparent);
+ stroke-width:1px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none
+}
+#links .story-ownership-lines .story-line-related>.story-bank{
+ fill:color-mix(in srgb,var(--connector-focus-ink) 8%,transparent);
+ stroke:color-mix(in srgb,var(--connector-focus-ink) 58%,transparent)
+}
 #links .story-ownership-lines :is(.story-stem,.story-trunk){
  fill:none;stroke:var(--connector-ink);stroke-width:var(--connector-weight);
  stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none

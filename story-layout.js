@@ -156,8 +156,22 @@
    const part=boxes.get(id);
    if(!part)continue;
    const joint=outlet(part),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
-   for(const column of tree.columnsByOwner.get(id)||[]){
-    const cards=column.filter(node=>!visible||visible(id,node)).map(node=>({id:node.id,box:boxes.get(node.id)})).filter(card=>card.box);
+   const columns=tree.columnsByOwner.get(id)||[];
+   const cardBoxes=new Map(columns.flatMap(column=>column.map(node=>[node.id,boxes.get(node.id)]))
+    .filter(([,box])=>box&&box.x>=part.x-.1&&box.x+box.w<=part.x+part.w+.1&&box.y>source.y));
+   let bank=null;
+   if(cardBoxes.size){
+    const owned=[...cardBoxes.values()];
+    const hasChildren=tree.children.get(id)?.some(node=>role(node)==='part');
+    const left=hasChildren?Math.max(part.x,Math.min(...owned.map(box=>box.x))-12):part.x;
+    const right=hasChildren?Math.min(part.x+part.w,Math.max(...owned.map(box=>box.x+box.w))+8):part.x+part.w;
+    const top=Math.max(joint.y+6,Math.min(...owned.map(box=>box.y))-16);
+    const bottom=Math.max(...owned.map(box=>box.y+box.h))+10;
+    bank=rect(left,top,right-left,bottom-top);
+   }
+   for(const column of columns){
+    const cards=column.filter(node=>cardBoxes.has(node.id)&&(!visible||visible(id,node)))
+     .map(node=>({id:node.id,box:cardBoxes.get(node.id)}));
     if(!cards.length)continue;
     if(column.length===1){
      const {id,box}=cards[0];
@@ -172,7 +186,7 @@
     cards.forEach((card,i)=>targets.push({id:card.id,toSide:'left',path:'M '+rail+' '+ends[i]+' H '+card.box.x,
      mid:{x:(rail+card.box.x)/2,y:ends[i]}}));
    }
-   groups.push({id,source,joint,rails,targets});
+   groups.push({id,source,joint,bank,rails,targets});
   }
   return groups;
  }

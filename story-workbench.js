@@ -86,6 +86,33 @@
   const branch=connectorBoard===board&&branchCards.get(id);
   if(branch&&branch.node.storyParent===branch.owner)branch.node.storyHiddenOutlet=branch.owner;
  }
+ function paintBank(group,bank,looseBoxes){
+  const {x,y,w,h}=bank;
+  ownershipPath(group,'story-bank','M '+x+' '+y+' V '+(y+h-3)+' Q '+x+' '+(y+h)+' '+(x+3)+' '+(y+h)+
+   ' H '+(x+w-3)+' Q '+(x+w)+' '+(y+h)+' '+(x+w)+' '+(y+h-3)+' V '+y);
+  const outline=group.querySelector('.story-bank');
+  if(group.firstElementChild!==outline)group.prepend(outline);
+  // A free card can sit over a group as the Part expands. Leave a paper
+  // margin around it so the backdrop never implies that it was adopted.
+  const holes=looseBoxes.filter(box=>box.x-6<x+w&&box.x+box.w+6>x&&box.y-6<y+h&&box.y+box.h+6>y);
+  let mask=group.querySelector('mask.story-bank-mask');
+  if(!holes.length){outline.removeAttribute('mask');mask?.remove();return}
+  if(!mask){
+   mask=svg('mask');mask.id='story-bank-mask-'+uid();mask.classList.add('story-bank-mask');
+   mask.setAttribute('maskUnits','userSpaceOnUse');
+   const paper=svg('rect'),cutouts=svg('path');
+   paper.setAttribute('fill','white');cutouts.setAttribute('style','fill:black;stroke:none');
+   mask.append(paper,cutouts);group.append(mask);
+   outline.setAttribute('mask','url(#'+mask.id+')');
+  }
+  const area={x:x-2,y:y-2,width:w+4,height:h+4};
+  for(const [attribute,value] of Object.entries(area)){
+   setConnectorAttribute(mask,attribute,value);
+   setConnectorAttribute(mask.firstElementChild,attribute,value);
+  }
+  setConnectorAttribute(mask.lastElementChild,'d',holes.map(box=>
+   'M '+(box.x-6)+' '+(box.y-6)+' h '+(box.w+12)+' v '+(box.h+12)+' h '+(-box.w-12)+' Z').join(' '));
+ }
  function showOwnership(result,boxes=result.boxes){
   paintedTree=result;
   const previous=connectorBoard===board?implicitEdges:new Map();
@@ -101,11 +128,15 @@
    authored.get(key).push(edge);
   }
   const existing=new Map([...ownershipLines.children].map(el=>[el.dataset.storyOwner,el]));
+  const looseBoxes=[...result.byId.values()].filter(node=>!isPart(node)&&!result.parents.has(node.id))
+   .map(node=>boxes.get(node.id)||node);
   const visible=(owner,child)=>child.storyHiddenOutlet!==owner||authored.has(pairKey(owner,child.id));
-  for(const {id,source,joint,rails,targets} of branches(result,boxes,gesture?.ids,visible)){
+  for(const {id,source,joint,bank,rails,targets} of branches(result,boxes,gesture?.ids,visible)){
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
+   if(bank)paintBank(group,bank,looseBoxes);
+   else group.querySelectorAll('.story-bank,.story-bank-mask').forEach(el=>el.remove());
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
    if(rails.length)ownershipPath(group,'story-trunk',rails.join(' '));
    else group.querySelector('.story-trunk')?.remove();

@@ -119,6 +119,28 @@ async function exercise(page, base) {
     const left=getNode(state,'first'), right=getNode(state,'second');
     const laneLeft=Math.min(...own.map(c=>c.x)),laneRight=Math.max(...own.map(c=>c.x+c.w));
     assert(left.x+left.w<=laneLeft&&right.x>=laneRight,'middle’s cards occupy a separate center column between its two children');
+    const bankGeometry=await frame.evaluate(()=>{
+      const bounds=el=>{const {x,y,width:w,height:h}=el.getBBox();return {x,y,w,h}};
+      return [...document.querySelectorAll('[data-story-owner]')].flatMap(group=>{
+        const bank=group.querySelector('.story-bank');
+        if(!bank)return [];
+        const lines=[...group.querySelectorAll('.story-branch,.story-trunk')].map(bounds);
+        return [{id:group.dataset.storyOwner,box:bounds(bank),lines}];
+      });
+    });
+    assert.deepEqual(bankGeometry.map(bank=>bank.id).sort(),[...new Set(cards.map(card=>card.storyParent))].sort());
+    for(const [index,bank] of bankGeometry.entries()){
+      const owner=getNode(state,bank.id);
+      assert(bank.box.x>=owner.x-.05&&bank.box.x+bank.box.w<=owner.x+owner.w+.05);
+      for(const line of bank.lines){
+        assert(line.x>=owner.x-.05&&line.x+line.w<=owner.x+owner.w+.05,'a branch cannot enter the neighbouring Part');
+      }
+      for(const card of cards.filter(card=>card.storyParent===bank.id)){
+        assert(card.x>=bank.box.x-.05&&card.x+card.w<=bank.box.x+bank.box.w+.05&&card.y>=bank.box.y&&
+          card.y+card.h<=bank.box.y+bank.box.h,'the outline fully contains its cards');
+      }
+      assert(bankGeometry.slice(index+1).every(other=>!overlaps(bank.box,other.box)),'adjacent card groups stay separate');
+    }
   };
   await verifyGroups(initial);
   // The label is drawn underneath the node layer. Any card covering it makes the text unreadable.
@@ -504,6 +526,9 @@ async function exercise(page, base) {
   const crowded=await boardState();
   assert(getNode(crowded,'opening').w>openingBefore.w,'adding cards widens the owning Part');
   assert(getNode(crowded,'middle').x>middleBefore.x,'the next Part yields to a growing group');
+  assert.deepEqual(getNode(crowded,'reference'),getNode(saved,'reference'));
+  assert(await frame.locator('[data-story-owner=opening] > .story-bank').getAttribute('mask'),
+    'a free note inside the growing outline is cut out of the group’s backdrop');
   if(process.env.STORY_SKELETON_STAGE==='after'){
     await frame.locator('#fit').click();
     await screenshot('crowded');
