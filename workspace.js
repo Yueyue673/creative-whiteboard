@@ -271,8 +271,17 @@ for(const name of ['gesturestart','gesturechange','gestureend'])window.addEventL
 
 function mediaMarkup(n){const a=n.mediaId?assetById(n.mediaId):null;return a?.mime?.startsWith('video/')?'<video class="inline-ui" controls preload="metadata"'+playbackSource(a)+'></video>':a?.mime?.startsWith('audio/')?'<audio class="inline-ui" controls preload="metadata"'+playbackSource(a)+'></audio>':''}
 function growContentFields(root=document){
- const fields=[];
- root.querySelectorAll('.node textarea').forEach(el=>{const empty=!el.value.trim();if(el.classList.contains('empty-field')!==empty)el.classList.toggle('empty-field',empty);const s=getComputedStyle(el),key=JSON.stringify([el.value,el.offsetWidth,s.fontSize,s.fontFamily,s.lineHeight,s.minHeight,s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight]);if(el._growthKey===key)return;el._growthKey=key;fields.push(el)});
+ const candidates=root.querySelectorAll('.node textarea'),fields=[];
+ // Apply visibility to the whole board before measuring its text. Alternating
+ // class writes and width reads forces a layout for each empty field.
+ for(const el of candidates){
+  const empty=!el.value.trim();
+  if(el.classList.contains('empty-field')!==empty)el.classList.toggle('empty-field',empty);
+ }
+ for(const el of candidates){
+  const s=getComputedStyle(el),key=JSON.stringify([el.value,el.offsetWidth,s.fontSize,s.fontFamily,s.lineHeight,s.minHeight,s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight]);
+  if(el._growthKey!==key){el._growthKey=key;fields.push(el)}
+ }
  // Read all changed fields after resetting them together, then write their measured heights.
  fields.forEach(el=>el.style.height='0px');const heights=fields.map(el=>Math.max(el.scrollHeight+2,el.matches('[data-row]')?40:28));fields.forEach((el,i)=>el.style.height=heights[i]+'px');
 }
