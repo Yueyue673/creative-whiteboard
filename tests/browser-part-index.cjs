@@ -15,7 +15,12 @@ async function checkPartOutlets(page,frame,node){
  };
  const press=async(point,id)=>{
   await page.mouse.move(point.x,point.y);await page.mouse.down();
-  assert.deepEqual(await frame.evaluate(()=>[gesture?.type,gesture?.id]),['link',id]);
+  assert.deepEqual(await frame.evaluate(()=>[gesture?.type,gesture?.id]),['link',id],JSON.stringify({
+   point,id,hit:await node(id).locator('.port.bottom').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,4).map(e=>e.getAttribute('class')||e.id);
+   })
+  }));
   await page.keyboard.press('Escape');await page.mouse.up();
  };
  for(const width of [1360,390,320]){
@@ -27,8 +32,9 @@ async function checkPartOutlets(page,frame,node){
   if(width<400){
    // Both DOM hit targets cover these points. Physical distance decides the owner.
    const toward=t=>({x:child.x+t*(parent.x-child.x),y:child.y+t*(parent.y-child.y)});
-   await press(toward(.43),'story-light');await press(toward(.57),'story-middle');
-   const end=await center('story-end'),destination=toward(.57);
+   const overlap=Math.hypot(child.x-parent.x,child.y-parent.y)<20;
+   if(overlap){await press(toward(.43),'story-light');await press(toward(.57),'story-middle')}
+   const end=await center('story-end'),destination=overlap?toward(.57):parent;
    await page.mouse.move(end.x+6,end.y+2);await page.mouse.down();
    await page.mouse.move(destination.x,destination.y,{steps:8});
    assert.deepEqual(await frame.evaluate(()=>[gesture?.snap?.id,gesture?.snap?.side]),['story-middle','bottom']);
@@ -52,13 +58,13 @@ async function checkOwnedOutletCard(page,frame,node){
  const hint=frame.locator('.story-outlet-hint');
  const pull=async()=>{
   await page.mouse.move(port.x+port.width/2,port.y+port.height/2);await page.mouse.down();
-  await page.mouse.move(port.x+port.width/2,port.y+port.height+27,{steps:10});
+  await page.mouse.move(port.x+port.width/2,port.y+port.height+8,{steps:10});
  };
  await pull();assert(await hint.isVisible(),'downward onto empty canvas previews an owned card');
  assert.deepEqual(await snapshot(),original,'the release hint creates no card');
  await page.mouse.move(canvas.x+canvas.width*.92,canvas.y+canvas.height*.8,{steps:6});
  assert(await hint.isHidden(),'moving sideways leaves the direct creation area');
- await page.mouse.move(port.x+port.width/2,port.y+port.height+27,{steps:6});assert(await hint.isVisible());
+ await page.mouse.move(port.x+port.width/2,port.y+port.height+8,{steps:6});assert(await hint.isVisible());
  await page.keyboard.press('Escape');await page.mouse.up();
  assert(await hint.isHidden());assert.deepEqual(await snapshot(),original);
  await pull();await page.mouse.up();

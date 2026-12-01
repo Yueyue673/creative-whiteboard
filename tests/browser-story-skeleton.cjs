@@ -111,14 +111,16 @@ async function exercise(page, base) {
         assert(c.y>=owner.y+owner.h,c.id+' must appear below its Part');
       }
       const peers=parts.filter(p=>p.storyParent===owner.storyParent&&p.id!==owner.id);
-      assert(peers.every(p=>p.x+p.w<=owner.x||p.x>=owner.x+owner.w),owner.id+' collides with a sibling');
+      assert(peers.every(p=>!overlaps(p,owner)),owner.id+' collides with a sibling');
     }
     assert(verticalOffsets[0]>0&&verticalOffsets.every(y=>Math.abs(y-verticalOffsets[0])<=.05),'bottom outlets have a consistent short stem');
     for(const [index,c] of cards.entries())assert(cards.slice(index+1).every(other=>!overlaps(c,other)),c.id+' overlaps another owned card');
     const middle=getNode(state,'middle'), own=cards.filter(c=>c.storyParent===middle.id);
     const left=getNode(state,'first'), right=getNode(state,'second');
-    const laneLeft=Math.min(...own.map(c=>c.x)),laneRight=Math.max(...own.map(c=>c.x+c.w));
-    assert(left.x+left.w<=laneLeft&&right.x>=laneRight,'middle’s cards occupy a separate center column between its two children');
+    assert(left.x===right.x&&left.y<right.y,'the children share an inset and stack downward');
+    const childCards=cards.filter(card=>card.storyParent===left.id||card.storyParent===right.id);
+    assert(childCards.every(card=>card.y+card.h<=middle.y+middle.h),'the parent encloses both child banks');
+    assert(own.every(card=>card.y>=middle.y+middle.h),'the parent’s own bank remains below the full stack');
     const bankGeometry=await frame.evaluate(()=>{
       const bounds=el=>{const {x,y,width:w,height:h}=el.getBBox();return {x,y,w,h}};
       return [...document.querySelectorAll('[data-story-owner]')].flatMap(group=>{
@@ -219,12 +221,12 @@ async function exercise(page, base) {
   await mouse.move(8,152);
   const firstHub = await geometry('first');
   const peer = await node('second').boundingBox();
-  const rightOfPeer = await headerPoint('second',.93);
+  const rightOfPeer = [peer.x+peer.width*.14,peer.y+peer.height*.8];
   await start('first');
   await move(rightOfPeer);
   assert(await guide.isVisible(),'sibling insertion has a visible resting place');
   assert.match(await preview.innerText(),/插在|调整顺序/);
-  assert((await node('second').boundingBox()).x<peer.x-4,'peer makes room before release');
+  assert((await node('second').boundingBox()).y<peer.y-4,'peer makes room before release');
   assert.notEqual(await echoPath(),firstPath);
   const movingHub = await geometry('first');
   assert.deepEqual([movingHub.dx,movingHub.dy,movingHub.branches],[firstHub.dx,firstHub.dy,['light']]);
@@ -359,11 +361,10 @@ async function exercise(page, base) {
   assert.deepEqual(await boardState(),initial);
   console.log('Verified dragging a child onto the root rail and then back inside its parent.');
 
+  const middleFace=await node('middle').boundingBox(),lightFace=await node('light').boundingBox();
+  const secondFace=await node('second').boundingBox();
+  const innerGap=[middleFace.x+5,(lightFace.y+lightFace.height+secondFace.y)/2];
   await start('ending');
-  const middleBottom=await node('middle').boundingBox();
-  await move([middleBottom.x+middleBottom.width*.6,middleBottom.y+middleBottom.height+32]);
-  const firstFace=await node('first').boundingBox(),secondFace=await node('second').boundingBox();
-  const innerGap=[(firstFace.x+firstFace.width+secondFace.x)/2,secondFace.y+secondFace.height*.52];
   await move(innerGap);
   assert.match(await preview.innerText(),/放入 展开/);
   assert.deepEqual(await boardState(),initial,'the visible interior insertion is still a preview');
@@ -535,7 +536,7 @@ async function exercise(page, base) {
       const part=document.querySelector('#nodes>[data-id="'+owner+'"]').getBoundingClientRect();
       const choices=[];
       if(action==='direct'){
-        for(const offset of [62,78,53,102,132])for(const fx of [.5,.4,.6]){
+        for(const offset of [36,42,30,62,78,53,102,132])for(const fx of [.5,.4,.6]){
           choices.push([part.left+part.width*fx,part.bottom+offset*view().z]);
         }
       }else{

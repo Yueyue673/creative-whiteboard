@@ -98,7 +98,7 @@ async function exercise(browser,base,sample){
   const owner=await node('opening').boundingBox(),source=await mid(node('opening').locator('.port.bottom'));
   await page.mouse.move(...source);
   await page.mouse.down();
-  await page.mouse.move(owner.x+owner.width*.5,owner.y+owner.height+66,{steps:12});
+  await page.mouse.move(owner.x+owner.width*.5,owner.y+owner.height+30,{steps:12});
   await page.mouse.up();
   const expected=baseline.nodes.length+1;
   await frame.waitForFunction(count=>board.nodes.length===count,expected);

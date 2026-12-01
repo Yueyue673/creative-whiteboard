@@ -310,5 +310,6 @@
   "tests/browser-story-cancel.cjs",
   "tests/browser-part-index.cjs",
   "tests/browser-story-skeleton.cjs",
-  "tests/browser-story-connectors.cjs"
+  "tests/browser-story-connectors.cjs",
+  "tests/browser-story-vertical.cjs"
 ]

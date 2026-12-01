@@ -166,13 +166,14 @@ async function run(){
   assert(imageStats.every(im=>im.fit==='contain'&&Number.isFinite(im.view)));
   if(process.env.STORY_PROOF)await page.screenshot({path:process.env.STORY_PROOF+'-sample.png'});
   // Drag genuinely across the other scene's header, well away from its edge.
-  const sibling=await point('story-door',.76),siblingOriginal=await box('story-door');
+  const siblingOriginal=await box('story-door');
+  const sibling={x:siblingOriginal.x+siblingOriginal.width*.14,y:siblingOriginal.y+siblingOriginal.height*.82};
   await start('story-light');
   await move(sibling);
   assert.match(await preview.textContent(),/插在「门外的声音」后/);
   assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0);
   const neighbor=await box('story-door'),nestHint=await frame.locator('.story-nest-slot:visible').boundingBox();
-  assert(neighbor.x<siblingOriginal.x,'the neighbor makes room before release');
+  assert(neighbor.y<siblingOriginal.y,'the neighbor makes room before release');
   assert.equal(await frame.locator('.story-nest-slot').getAttribute('data-story-target'),'story-door');
   assert(Math.abs(nestHint.x+nestHint.width/2-sibling.x)<65,'the named pocket stays within reach when its Part makes room');
   assert.deepEqual(await state(),initial);
@@ -187,12 +188,12 @@ async function run(){
   assert.deepEqual((await state()).edges,initial.edges);
   await page.keyboard.press('Control+z');
   assert.deepEqual((await state()).nodes,initial.nodes);
-  const doorHeading=await point('story-door',.25),doorBox=await box('story-door');
+  const doorHeading=await point('story-door',.15),doorBox=await box('story-door');
   await start('story-light');
   await move(doorHeading);
   const doorCue=await frame.locator('.story-nest-slot[data-story-target=story-door]').boundingBox();
   assert(doorCue);
-  await move({x:doorCue.x+doorCue.width/2,y:doorBox.y+doorBox.height+12});
+  await move({x:doorHeading.x,y:doorBox.y+doorBox.height+12});
   assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0,
    'passing just below the middle of a sibling cannot turn a reorder into nesting');
   await page.keyboard.press('Escape');
@@ -201,7 +202,7 @@ async function run(){
   // An imperfect diagonal still belongs to the sibling row, in either
   // direction. The pointer does not need to stay on the text.
   for(const [source,target,side,expectedOrder] of [
-   ['story-light','story-door',.78,1],['story-door','story-light',.22,0]
+   ['story-light','story-door',.14,1],['story-door','story-light',.14,0]
   ]){
    const header=await point(target,side),originalTarget=await box(target);
    await start(source);
@@ -209,7 +210,7 @@ async function run(){
    const cue=frame.locator('.story-nest-slot[data-story-target="'+target+'"]');
    const hint=await cue.boundingBox();
    assert(hint,'the target offers a way to deliberately nest');
-   const nearRow=originalTarget.y+originalTarget.height+12;
+   const nearRow=expectedOrder?originalTarget.y+originalTarget.height+12:originalTarget.y+2;
    await move({x:header.x,y:nearRow});
    assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0,
     'a 12px dip just past the lower edge of a sibling cannot change ownership');
@@ -324,6 +325,7 @@ async function run(){
   const smallEnd=await point('story-end');
   await start('story-light');
   await move(smallEnd);
+  await move(await point('story-end'));
   assert.match(await preview.textContent(),/插在/);
   const smallOffer=frame.locator('.story-nest-slot:visible');
   const smallArea=await smallOffer.boundingBox();

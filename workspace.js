@@ -1329,10 +1329,11 @@ function connectorTarget(point,sourceId){
   for(const node of board.nodes){
    if(node.id===sourceId)continue;
    const box=connectorBounds(node),inside=point.x>=box.x&&point.x<=box.x+box.w&&point.y>=box.y&&point.y<=box.y+box.h;
+   const ancestor=window.whiteboardStory?.isPartAncestor?.(node.id,sourceId);
    for(const side of connectorSides){
     const at=anchor(node,side),distance=Math.hypot(point.x-at.x,point.y-at.y);
     if(node.id===direct&&port===side)return {id:node.id,side,point:at,score:0};
-    if(distance>radius&&!inside)continue;
+    if(distance>radius&&(!inside||ancestor))continue;
     const priority=node.id===direct&&inside?0:node.type==='frame'?2:1;
     if(!best||priority<best.priority||priority===best.priority&&distance<best.score)
      best={id:node.id,side,point:at,priority,score:distance};

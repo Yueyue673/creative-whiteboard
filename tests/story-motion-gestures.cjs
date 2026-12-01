@@ -10,13 +10,14 @@ async function exerciseMotion(browser,base,sample,mode) {
   try {
     await page.addInitScript(()=>window.addEventListener('keydown',event=>{
       const probe=window.storyMotionProbe;
-      if(event.key==='Escape'&&probe)probe.whenEscaped=probe.sample().x;
+      if(event.key==='Escape'&&probe)probe.whenEscaped=probe.sample().y;
     },true));
     await page.goto(base+'/?board='+id);
     await page.waitForFunction(id=>pane(current())?.state()?.boardId===id&&!pane(current()).state().loading,id);
     const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
     const find=id=>frame.locator('#nodes>[data-id="'+id+'"]');
     await find('portrait').locator('.edit-scroll img').first().evaluate(img=>img.decode());
+    await frame.locator('#fit').click();
     await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.equal(await frame.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),mode==='reduce');
     const current=()=>frame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
@@ -36,7 +37,7 @@ async function exerciseMotion(browser,base,sample,mode) {
         const stem=endpoint('[data-story-owner="second"] .story-stem',false);
         const branch=endpoint('[data-story-owner="second"] [data-story-card="pause"]',true);
         const manual=endpoint('[data-edge="echo"] .connector-line',false);
-        return {x:b.x, offsets:[stem.x-(b.left+b.right)/2,stem.y-b.bottom,branch.x-card.left,branch.y-card.top,manual.x-(a.left+a.right)/2,manual.y-a.bottom]};
+        return {y:b.y, offsets:[stem.x-(b.left+b.right)/2,stem.y-b.bottom,branch.x-card.left,branch.y-card.top,manual.x-(a.left+a.right)/2,manual.y-a.bottom]};
       };
       let token;
       const probe=window.storyMotionProbe={sample,arm(){
@@ -59,11 +60,11 @@ async function exerciseMotion(browser,base,sample,mode) {
       await page.mouse.move(first.x+first.width*.36,first.y+16);
       await page.mouse.down();
       await frame.evaluate(()=>storyMotionProbe.arm());
-      await page.mouse.move(second.x+second.width*.94,second.y+16);
+      await page.mouse.move(second.x+second.width*.14,second.y+second.height*.84);
     };
     const trace=()=>frame.evaluate(()=>({frames:storyMotionProbe.frames,base:storyMotionProbe.original}));
     const same=(x,y)=>Math.abs(x-y)<=.75;
-    const between=x=>x>first.x+1&&x<second.x-1;
+    const between=y=>y>first.y+1&&y<second.y-1;
     const checkAnchors=({frames,base})=>{
       const deviation=Math.max(...frames.flatMap(row=>row.offsets.map((offset,i)=>Math.abs(offset-base.offsets[i]))));
       assert(deviation<=1.25,'a painted connector detached by '+deviation.toFixed(2)+' CSS pixels');
@@ -72,14 +73,14 @@ async function exerciseMotion(browser,base,sample,mode) {
     await begin();
     await frame.waitForFunction(()=>storyMotionProbe.frames?.at(-1)?.ms>=240);
     const full=await trace();
-    const moved=full.frames.filter(row=>!same(row.x,second.x));
-    const intermediate=moved.filter(row=>between(row.x));
-    assert(moved.length&&same(moved.at(-1).x,first.x),'neighbour settles while the pointer stays held');
+    const moved=full.frames.filter(row=>!same(row.y,second.y));
+    const intermediate=moved.filter(row=>between(row.y));
+    assert(moved.length&&same(moved.at(-1).y,first.y),'neighbour settles while the pointer stays held');
     const deviation=checkAnchors(full);
     if(mode==='reduce'){
       assert.equal(intermediate.length,0,'reduced motion should settle on the first painted change');
     }else{
-      assert(intermediate.some(row=>row.ms<=100),'expected an intermediate neighbour position in the first 100ms: '+JSON.stringify(moved.map(({ms,x})=>[Math.round(ms),Math.round(x)])));
+      assert(intermediate.some(row=>row.ms<=100),'expected an intermediate neighbour position in the first 100ms: '+JSON.stringify(moved.map(({ms,y})=>[Math.round(ms),Math.round(y)])));
     }
     await page.mouse.up();
     const dropped=await current();
@@ -90,16 +91,16 @@ async function exerciseMotion(browser,base,sample,mode) {
 
     if(mode!=='reduce'){
       await begin();
-      await frame.waitForFunction(([left,right])=>{
-        const x=storyMotionProbe.sample().x;
-        return x>left+1&&x<right-1;
-      },[first.x,second.x],{timeout:1300,polling:'raf'});
+      await frame.waitForFunction(([top,bottom])=>{
+        const y=storyMotionProbe.sample().y;
+        return y>top+1&&y<bottom-1;
+      },[first.y,second.y],{timeout:1300,polling:'raf'});
       await page.keyboard.press('Escape');
       assert(between(await frame.evaluate(()=>storyMotionProbe.whenEscaped)),'Escape arrived before the animation finished');
-      assert(same((await find('second').boundingBox()).x,second.x),'Escape restores the actual rectangle immediately');
+      assert(same((await find('second').boundingBox()).y,second.y),'Escape restores the actual rectangle immediately');
       await page.mouse.up();
       await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-      assert(same((await find('second').boundingBox()).x,second.x),'a canceled animation did not restart');
+      assert(same((await find('second').boundingBox()).y,second.y),'a canceled animation did not restart');
       assert.deepEqual(await current(),original);
     }
     const firstInterpolated=intermediate.length?Math.round(intermediate[0].ms)+'ms':'immediate';
