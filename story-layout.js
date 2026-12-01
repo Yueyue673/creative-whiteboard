@@ -150,25 +150,27 @@
   const bend=(y-joint.y)*.46;
   return 'M '+joint.x+' '+joint.y+' C '+joint.x+' '+(joint.y+bend)+' '+x+' '+(y-bend)+' '+x+' '+y;
  }
- function branches(tree,boxes,moving){
+ function branches(tree,boxes,moving,visible){
   const groups=[];
   for(const id of tree.numbers.keys()){
    const part=boxes.get(id);
    if(!part)continue;
    const joint=outlet(part),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
    for(const column of tree.columnsByOwner.get(id)||[]){
-    const cards=column.map(node=>({id:node.id,box:boxes.get(node.id)})).filter(card=>card.box);
+    const cards=column.filter(node=>!visible||visible(id,node)).map(node=>({id:node.id,box:boxes.get(node.id)})).filter(card=>card.box);
     if(!cards.length)continue;
-    if(cards.length===1){
+    if(column.length===1){
      const {id,box}=cards[0];
-     targets.push({id,path:fanPath(joint,box.x+box.w/2,box.y)});
+     const x=box.x+box.w/2;
+     targets.push({id,toSide:'top',path:fanPath(joint,x,box.y),mid:{x:(joint.x+x)/2,y:(joint.y+box.y)/2}});
      continue;
     }
     const settled=cards.filter(card=>moving?.has(id)||!moving?.has(card.id));
     const rail=Math.min(...(settled.length?settled:cards).map(card=>card.box.x))-10;
-    const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(card=>card.box.y+Math.min(22,card.box.h/2));
+    const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(card=>card.box.y+card.box.h/2);
     rails.push(fanPath(joint,rail,top-8)+' V '+Math.max(...ends));
-    cards.forEach((card,i)=>targets.push({id:card.id,path:'M '+rail+' '+ends[i]+' H '+card.box.x}));
+    cards.forEach((card,i)=>targets.push({id:card.id,toSide:'left',path:'M '+rail+' '+ends[i]+' H '+card.box.x,
+     mid:{x:(rail+card.box.x)/2,y:ends[i]}}));
    }
    groups.push({id,source,joint,rails,targets});
   }

@@ -101,7 +101,6 @@
   }
   return actual;
  }
- function eventWithTarget(event,target){return new Proxy(event,{get(original,key){if(key==='target')return target;const value=Reflect.get(original,key,original);return typeof value==='function'?value.bind(original):value}})}
  function mount(){
   if(!board)return;
   syncDrawingHitWidth();const elements=new Map([...$('nodes').children].map(el=>[el.dataset.id,el]));

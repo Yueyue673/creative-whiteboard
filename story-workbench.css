@@ -1,5 +1,10 @@
 .story-tools{position:absolute;top:12px;left:12px;z-index:12;color:var(--ui-text,#262d2f)}
-#canvas:not(:has(#nodes > [data-story-role])) .story-tools{top:4px}
+#canvas:where(:not(:has(#nodes > [data-story-role]))) .story-tools{top:4px}
+/* A reference pane can be narrower than the two top controls together. */
+#canvas.tight-tools .story-tools{
+ top:calc(56px * var(--interface-scale,1) + 4px);left:4px;max-width:calc(100% - 8px)
+}
+#canvas.tight-tools .story-tools > summary{padding:4px;font-size:12px;line-height:16px}
 .story-tools summary,.story-tool-list,.story-drop-status{
  background:var(--ui-panel,#fbfaf6);border:1px solid var(--ui-line,#ccc);border-radius:7px
 }
@@ -26,7 +31,7 @@
 #nodes>.node[data-story-role="part"]>.port.bottom::before{transform:scale(min(var(--canvas-control-scale,1),var(--handle-limit,1)))}
 #nodes>.node[data-story-role="part"]>.port.bottom.story-outlet-behind{opacity:0}
 #nodes>.node[data-story-role="part"]>.port.bottom.story-outlet-nearest{opacity:1}
-#nodes>.node[data-story-role="part"]>.port.bottom.story-outlet-nearest::before{background:var(--archive-guide,var(--ui-canvas-focus,#536e67))}
+#nodes>.node[data-story-role="part"]>.port.bottom.story-outlet-nearest::before{background:var(--connector-port-ink)}
 /* Reserve the inside of a shallow heading for reordering, even in overview. */
 #nodes>.node[data-story-role="part"]>.port.top{clip-path:inset(0 0 35%)}
 .part-excerpt{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:19px}
@@ -46,11 +51,14 @@
 #nodes>.node:not(.frame).story-dragged{z-index:30}
 #nodes>.node.story-dragged>.block-actions,#nodes>.node.story-dragged>.port{display:none}
 #nodes>.node.story-drop-target{outline:2px solid #417a70;outline-offset:2px}
-.story-ownership-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.story-ownership-lines path{fill:none;stroke:#689b90;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.story-ownership-lines .story-stem{stroke-width:2}
-.story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-linejoin:round}
-.story-ownership-lines .story-hub{fill:#78ada1}
+.story-ownership-lines{pointer-events:none}
+#links .story-ownership-lines :is(.story-stem,.story-trunk){
+ fill:none;stroke:var(--connector-ink);stroke-width:var(--connector-weight);
+ stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none
+}
+#links .story-ownership-lines .story-hub{
+ fill:var(--connector-port-paper);stroke:var(--connector-port-ink);stroke-width:1.3px;vector-effect:non-scaling-stroke;pointer-events:none
+}
 .story-outlet-hint{
  position:absolute;z-index:12;pointer-events:none;white-space:nowrap;font-size:12px;line-height:20px;
  left:clamp(3px,calc(var(--outlet-x) + 12px),calc(100% - 110px));
@@ -58,12 +66,11 @@
  color:var(--ui-text);background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:3px;padding:0 6px
 }
 .node.story-inspected-owner>.inner h3{text-decoration:underline;text-decoration-color:var(--archive-guide,#417a70);text-underline-offset:4px}
-.story-ownership-lines .story-hub{stroke:var(--archive-guide,#417a70)}
-.story-ownership-lines.story-line-focus>g:not(.story-line-related){opacity:.33}
-.story-ownership-lines.story-line-focus>.story-line-related .story-branch-muted{opacity:.32}
-.story-ownership-lines.story-line-focus>.story-line-related path:not(.story-branch-muted){stroke-width:2;vector-effect:non-scaling-stroke}
-#edgePaths.story-line-focus>.connector:not(.story-line-related):not(:hover){opacity:.44}
-#edgePaths.story-line-focus>.story-line-related .connector-line{stroke-width:2.3}
+.story-ownership-lines.story-line-focus>g:not(.story-line-related):not(:has(.connector:is(:hover,.selected))),
+.story-ownership-lines.story-line-focus>g:is(.story-line-related,:has(.connector:is(:hover,.selected)))>.connector:has(.story-branch-muted):not(:hover,.selected),
+#edgePaths.story-line-focus>.connector:not(.story-line-related):not(:hover):not(.selected){opacity:var(--connector-muted)}
+#links .story-ownership-lines.story-line-focus>.story-line-related :is(.story-stem,.story-trunk,.story-branch:not(.story-branch-muted)),
+#edgePaths.story-line-focus>.story-line-related .connector-line{stroke:var(--connector-focus-ink);stroke-width:var(--connector-focus-weight)}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
 .story-drop-slot[data-intent="order"]{border:0;border-radius:3px;background:color-mix(in srgb,var(--archive-guide,#417a70) 6%,transparent)}
 .story-drop-slot[data-intent="inside"]{border-width:1px;border-radius:4px}

@@ -17,6 +17,20 @@ const {chromium}=require('playwright');
   for(const [id,b]of [['a',value],['b',{...value,name:'另一张白板',nodes:[]}]])assert((await fetch(base+'/api/boards/'+id,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(b)})).ok);
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true});const ctx=await browser.newContext({viewport:{width:1600,height:1000}});p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/?board=a');await p.waitForFunction(()=>pane(current())?.state().boardId==='a');
   const a=p.frames().find(f=>f.url().includes('/index.html?')&&new URL(f.url()).searchParams.get('board')==='a');await a.waitForFunction(()=>board&&!loading);await a.waitForFunction(()=>document.querySelector('[data-id=table] audio')?.readyState>=1);await p.waitForTimeout(1200);
+  async function checkStoryAndZoomTargets(){
+   const result=await a.evaluate(()=>{
+    const summary=document.querySelector('.story-tools > summary'),zoom=document.getElementById('zoomValue');
+    const storyBox=summary.getBoundingClientRect(),zoomBox=zoom.getBoundingClientRect();
+    const ownCenter=el=>{
+     const r=el.getBoundingClientRect();
+     return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    };
+    return {width:canvas.clientWidth,separate:storyBox.right<=zoomBox.left||zoomBox.right<=storyBox.left||
+     storyBox.bottom<=zoomBox.top||zoomBox.bottom<=storyBox.top,story:ownCenter(summary),zoom:ownCenter(zoom)};
+   });
+   assert(result.separate&&result.story&&result.zoom,'Story and zoom controls have distinct mouse targets: '+JSON.stringify(result));
+  }
+  await checkStoryAndZoomTargets();
   let puts=0;p.on('request',r=>{if(r.method()==='PUT'&&r.url().includes('/api/boards/'))puts++});
   await p.evaluate(()=>{window.tabElement=document.querySelector('.tab');window.prefWrites=0;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='creative-interface')prefWrites++;return original.call(this,key,value)}});
   const stableBox=await p.locator('#shellStatus').boundingBox();await a.locator('[data-id=note] .edit-scroll').click({position:{x:25,y:25}});await a.locator('#canvas').click({position:{x:900,y:650}});await a.locator('[data-id=table] .edit-scroll').click({position:{x:25,y:15}});await p.waitForTimeout(900);assert.equal(puts,0,'Selecting content does not save');assert.equal(await p.locator('.tab .state').textContent(),'');assert.equal(await p.locator('#shellStatus').textContent(),'自动保存');assert(await p.evaluate(()=>window.tabElement===document.querySelector('.tab')));assert.deepEqual(await p.locator('#shellStatus').boundingBox(),stableBox);
@@ -38,6 +52,7 @@ const {chromium}=require('playwright');
   const anchored=()=>a.evaluate(()=>{const n=board.nodes[0];board.view={x:8-n.x*.35,y:200-n.y*.35,z:.35};moveView();refreshSelectionUI()});
   async function fixedToolsFit(){
    await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await checkStoryAndZoomTargets();
    const boxes=await a.evaluate(()=>{
     const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height}};
     return {canvas:rect(canvas),dock:rect($('creationDock')),items:[...document.querySelectorAll('#canvasTools,#canvasTools>button,#creationDock,#creationDock>button')].filter(el=>el.getBoundingClientRect().width).map(rect)};
@@ -53,6 +68,10 @@ const {chromium}=require('playwright');
   }
   async function narrowFixedTools(){
    await fixedToolsFit();assert(await a.locator('#plus').isHidden());assert(await a.locator('#minus').isHidden());
+   await a.locator('.story-tools > summary').click();
+   await a.locator('.story-tools[open] .story-tool-list').waitFor({state:'visible'});
+   await p.keyboard.press('Escape');
+   assert.equal(await a.locator('.story-tools').evaluate(el=>el.open),false);
    const beforeView=await a.evaluate(()=>clone(board.view));
    let labels=await openToolMenu('#zoomValue');assert(labels.includes('放大Ctrl++')&&labels.includes('缩小Ctrl+−'));
    await a.getByRole('menuitem',{name:'放大 Ctrl++',exact:true}).click();assert(Math.abs(await a.evaluate(()=>view().z)-beforeView.z*1.2)<1e-8);

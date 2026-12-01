@@ -1296,6 +1296,7 @@ collectDock.onclick=()=>askCollectSelection();
 // Anchors follow visible card bounds; new links preserve explicitly chosen ports.
 const connectorSides=['top','right','bottom','left'];
 const connectorVectors={top:{x:0,y:-1},right:{x:1,y:0},bottom:{x:0,y:1},left:{x:-1,y:0}};
+function eventWithTarget(event,target){return new Proxy(event,{get(original,key){if(key==='target')return target;const value=Reflect.get(original,key,original);return typeof value==='function'?value.bind(original):value}})}
 let connectorReadPass=null;
 function withConnectorGeometry(fn){if(connectorReadPass)return fn();connectorReadPass={elements:new Map([...$('nodes').children].map(el=>[el.dataset.id,el])),bounds:new Map()};try{return fn()}finally{connectorReadPass=null}}
 function connectorBounds(n){if(connectorReadPass?.bounds.has(n.id))return connectorReadPass.bounds.get(n.id);const el=connectorReadPass?connectorReadPass.elements.get(n.id):[...$('nodes').children].find(e=>e.dataset.id===n.id),bounds={x:n.x,y:n.y,w:el?.offsetWidth||n.w,h:el?.offsetHeight||n.h};connectorReadPass?.bounds.set(n.id,bounds);return bounds}
@@ -1382,28 +1383,60 @@ const connectorActions=document.createElement('button');
 connectorActions.type='button';connectorActions.id='connectorActions';connectorActions.textContent='连线操作';connectorActions.hidden=true;
 connectorActions.setAttribute('aria-haspopup','dialog');dock.append(connectorActions);
 
+const connectorSvg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);
+function setConnectorAttribute(el,key,value){
+ const text=String(value);
+ if(el.getAttribute(key)!==text)el.setAttribute(key,text);
+}
+function connectorById(id){
+ return id&&(board?.edges.find(edge=>edge.id===id)||window.whiteboardStory?.implicitConnector(id));
+}
+function saveConnectorLabel(edge,label){
+ if(board.edges.includes(edge))edge.label=label;
+ else window.whiteboardStory?.nameImplicitConnector(edge,label);
+}
+function paintConnector(el,edge,curve){
+ if(!el){
+  el=connectorSvg('g');
+  const hit=connectorSvg('path'),line=connectorSvg('path');
+  hit.classList.add('connector-hit');line.classList.add('connector-line');
+  line.setAttribute('marker-end','url(#connectorArrow)');el.append(hit,line);
+ }
+ el.dataset.edge=edge.id;
+ el.classList.add('connector');el.classList.toggle('selected',edgeId===edge.id);
+ for(const path of el.querySelectorAll('path'))setConnectorAttribute(path,'d',curve.path);
+ let text=el.querySelector('text'),title=el.querySelector('title');
+ if(edge.label){
+  if(!text){text=connectorSvg('text');text.setAttribute('text-anchor','middle');el.append(text)}
+  if(!title){title=connectorSvg('title');el.prepend(title)}
+  if(title.textContent!==edge.label)title.textContent=edge.label;
+  placeConnectorLabel(text,edge.label,curve.mid,connectorSvg,setConnectorAttribute);
+ }else if(text){
+  el.querySelector('.relation-caption-paper')?.remove();text.remove();title?.remove();
+ }
+ return el;
+}
 drawEdges=function(changedIds=null){
  if(!board)return;
  const host=$('edgePaths');
  if(!board.edges.length&&!host.firstElementChild&&gesture?.type!=='link'){
-  connectorActions.hidden=true;
+  connectorActions.hidden=!!selected.size||!window.whiteboardStory?.implicitConnector(edgeId);
   return;
  }
  withConnectorGeometry(()=>{
  const lookup=new Map(board.nodes.map(n=>[n.id,n])),existing=new Map([...host.children].filter(el=>el.dataset.edge).map(el=>[el.dataset.edge,el])),alive=new Set();
- const svg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag),set=(el,key,value)=>{const text=String(value);if(el.getAttribute(key)!==text)el.setAttribute(key,text)};
+ const svg=connectorSvg,set=setConnectorAttribute;
  // Read every required card size before changing any SVG path or label.
  for(const e of board.edges){if(changedIds&&existing.has(e.id)&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;const a=lookup.get(e.from),b=lookup.get(e.to);if(a&&b){connectorBounds(a);connectorBounds(b)}}
  for(const e of board.edges){const a=lookup.get(e.from),b=lookup.get(e.to);if(!a||!b)continue;alive.add(e.id);let el=existing.get(e.id);if(changedIds&&el&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;
   const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null);
   const direct=connectorCurve(sides.p,sides.q,sides.from,sides.to,window.whiteboardStory?.relationBend?.(a,b,sides));
-  const curve=window.whiteboardStory?.cardRelationRoute?.(a,b,sides,direct)||direct;
-  if(!el){el=svg('g');el.dataset.edge=e.id;const hit=svg('path'),line=svg('path');hit.classList.add('connector-hit');line.classList.add('connector-line');line.setAttribute('marker-end','url(#connectorArrow)');el.append(hit,line);host.append(el)}
-  el.classList.add('connector');el.classList.toggle('selected',edgeId===e.id);for(const path of el.querySelectorAll('path'))set(path,'d',curve.path);
-  let text=el.querySelector('text'),title=el.querySelector('title');if(e.label){if(!text){text=svg('text');text.setAttribute('text-anchor','middle');el.append(text)}if(!title){title=svg('title');el.prepend(title)}if(title.textContent!==e.label)title.textContent=e.label;placeConnectorLabel(text,e.label,curve.mid,svg,set)}else{el.querySelector('.relation-caption-paper')?.remove();text?.remove();title?.remove()}
+  const curve=window.whiteboardStory?.ownedConnectorRoute(e.id)||window.whiteboardStory?.cardRelationRoute?.(a,b,sides,direct)||direct;
+  const connector=paintConnector(el,e,curve);
+  if(!el)host.append(connector);
  }
  for(const [id,el] of existing)if(!alive.has(id))el.remove();
- connectorActions.hidden=!!selected.size||!alive.has(edgeId);
+ connectorActions.hidden=!!selected.size||(!alive.has(edgeId)&&!window.whiteboardStory?.implicitConnector(edgeId));
  let preview=host.querySelector('.connector-preview');if(gesture?.type==='link'){
   clearConnectorHints();const g=gesture,source=lookup.get(g.id),snap=connectorTarget(g.current,g.id),start=source?anchor(source,g.side):g.start;g.snap=snap;
   const endpoint=snap?.point||g.current,side=snap?.side||({left:'right',right:'left',top:'bottom',bottom:'top'}[g.side]),curve=connectorCurve(start,endpoint,g.side,side);
@@ -1417,12 +1450,12 @@ if(board)drawEdges();
 
 // One click selects a connector; naming is an explicit double-click action.
 const editConnectorLabel=openEdge;
-openEdge=function(id){if(!board?.edges.some(e=>e.id===id))return;edgeId=id;selected.clear();editorId=null;render();canvas.focus()};
+openEdge=function(id){if(!connectorById(id))return;edgeId=id;selected.clear();editorId=null;render();canvas.focus()};
 connectorActions.onclick=()=>{
- const source=board,sourceId=boardId,edge=source?.edges.find(item=>item.id===edgeId);
+ const source=board,sourceId=boardId,edge=connectorById(edgeId);
  const dialog=$('dialog'),body=$('dialogBody');
  const editable=()=>board===source&&boardId===sourceId&&edgeId===edge.id&&!selected.size&&!loading&&!blocked
-  &&source.edges.includes(edge)&&!document.hidden&&(!frameElement||frameElement.getClientRects().length);
+  &&connectorById(edgeId)===edge&&!document.hidden&&(!frameElement||!!frameElement.getClientRects().length);
  if(!edge||connectorActions.hidden||dialog.open||!document.hasFocus()||!editable())return;
  let field;
  const ownsDialog=()=>dialog.open&&field?.isConnected&&body.contains(field);
@@ -1435,7 +1468,7 @@ connectorActions.onclick=()=>{
    const label=field.value.trim();
    close();
    if(label===(edge.label||''))return;
-   undoPoint();edge.label=label;render();change();
+   undoPoint();saveConnectorLabel(edge,label);render();change();
   }]
  ]);
  field=$('connectorLabelInput');

@@ -61,7 +61,6 @@ async function run(){
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);
-  assert.equal(await frame.locator('.story-stem').evaluate(el=>getComputedStyle(el).stroke),'rgb(71, 103, 95)');
   const relation=frame.locator('[data-edge=given-relation] .connector-line');
   const graph=()=>frame.evaluate(()=>{
    const path=document.querySelector('[data-edge=given-relation] .connector-line'),owner=document.querySelector('.story-branch');
@@ -73,9 +72,10 @@ async function run(){
    if(Math.abs(visible.x-(paper.left+paper.width/2))>.75||Math.abs(visible.y-paper.bottom)>.75||
       Math.abs(hub.cx.baseVal.value-start.x)>.01||Math.abs(hub.cy.baseVal.value-start.y-16)>.01)
     throw Error('The visible stem and joint must remain centered beneath the archive Part');
-   return {zoom:view().z,manual:{color:manual.stroke,dash:manual.strokeDasharray,marker:manual.markerEnd},
-    arrow:getComputedStyle(arrow).stroke,guide:{color:branch.stroke,dash:branch.strokeDasharray,weight:parseFloat(branch.strokeWidth)*
-     (branch.vectorEffect==='non-scaling-stroke'?1:view().z)},hub:{x:hub.getAttribute('cx'),y:hub.getAttribute('cy'),edge:joint.stroke},
+   const ink=style=>({color:style.stroke,dash:style.strokeDasharray,marker:style.markerEnd,
+    weight:parseFloat(style.strokeWidth)*(style.vectorEffect==='non-scaling-stroke'?1:view().z)});
+   return {zoom:view().z,manual:ink(manual),guide:ink(branch),stem:getComputedStyle(stem).stroke,
+    arrow:getComputedStyle(arrow).stroke,hub:{x:hub.getAttribute('cx'),y:hub.getAttribute('cy'),edge:joint.stroke,fill:joint.fill},
     label:path.parentElement.querySelector('text').getAttribute('aria-label')};
   });
   const initialGraph=await graph();
@@ -93,13 +93,15 @@ async function run(){
   assert(overviewGraph.zoom<.55);
   assert.equal(initialGraph.manual.dash,'none');
   assert.equal(initialGraph.guide.dash,'none');
-  assert.notEqual(initialGraph.manual.color,initialGraph.guide.color);
+  assert.deepEqual(initialGraph.guide,initialGraph.manual,'owned and hand-drawn lines share their rendered ink, weight and arrow');
+  assert.deepEqual(overviewGraph.guide,overviewGraph.manual,'the two routes continue to match at overview scale');
+  assert.equal(initialGraph.stem,initialGraph.manual.color);
   assert.match(initialGraph.manual.marker,/#connectorArrow/);
   assert.equal(initialGraph.arrow,'context-stroke','a manual arrow must use the same ink as its own path');
   assert(initialGraph.guide.weight>1&&initialGraph.guide.weight<1.8);
   assert.equal(overviewGraph.guide.weight,initialGraph.guide.weight,'the ownership route should stay above a hairline at overview zoom');
   assert.deepEqual(overviewGraph.hub,initialGraph.hub);
-  assert.equal(initialGraph.hub.edge,initialGraph.guide.color);
+  assert.notEqual(initialGraph.hub.edge,initialGraph.hub.fill,'the hollow socket remains visible on the paper');
   assert.equal(overviewGraph.label,relationName);
   for(let i=0;i<5;i++)await frame.locator('#plus').click();
   if(process.env.ARCHIVE_EDGE_PROOF)await page.screenshot({path:process.env.ARCHIVE_EDGE_PROOF+'-normal.png'});
