@@ -1225,7 +1225,7 @@
   const row=partRow(id);
   if(!row)return [];
   const owner=board,run=action=>()=>{if(board===owner)action()};
-  const moves=[['编辑段落',run(()=>editPart(id))]];
+  const moves=[['编辑段落',run(()=>editPart(id))],['调节接头长度',run(()=>editStemLength(id))]];
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
@@ -1238,6 +1238,21 @@
   return [...moves,...inserts];
  }
  window.whiteboardStory.partActions=partActions;
+ function editStemLength(id){
+  const owner=board,node=board.nodes.find(part=>part.id===id);
+  if(!enabled()||!isPart(node))return;
+  showDialog('<h2>调节接头长度</h2><label for="storyStemSize">长度（像素）</label><input id="storyStemSize" type="number" min="8" max="180" step="1">',[
+   ['取消',()=>$('dialog').close()],['应用',()=>{
+    const input=$('storyStemSize');
+    if(board!==owner||!board.nodes.includes(node)||!enabled()||!input.reportValidity()||!input.value)return;
+    $('dialog').close();
+    saveStemLength(node,stemLength({storyStemLength:input.valueAsNumber}));
+   }]
+  ]);
+  $('storyStemSize').value=stemLength(node);
+  $('storyStemSize').focus();
+  $('storyStemSize').select();
+ }
  function choosePartParent(id){
   const row=partRow(id),owner=board;
   if(!row)return;

@@ -295,6 +295,12 @@ async function exercise(page, base) {
   await frame.getByLabel('目标段落').selectOption('middle');
   await frame.getByRole('button',{name:'移入',exact:true}).click();
   assert.equal(getNode(await boardState(),'opening').storyParent,'middle');
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'移到上一级',exact:true}).click();
+  assert.equal(getNode(await boardState(),'opening').storyParent??null,null);
+  assert.equal(getNode(await boardState(),'paper').storyParent,'opening');
+  await undo();
+  assert.equal(getNode(await boardState(),'opening').storyParent,'middle');
   await undo();
   assert.deepEqual(await boardState(),initial);
 
@@ -323,6 +329,12 @@ async function exercise(page, base) {
   assert(await frame.evaluate(()=>persist()));
   const savedStem=await(await fetch(base+'/api/boards/wind')).json();
   assert.equal(getNode(savedStem,'middle').storyStemLength,stemBefore.dy+78);
+  const longerGrip=await point(grip);
+  await mouse.move(...longerGrip);await mouse.down();
+  await move([longerGrip[0],longerGrip[1]-82]);await mouse.up();
+  assert.equal((await geometry('middle')).dy,stemBefore.dy-4);
+  await undo();
+  assert.equal((await geometry('middle')).dy,stemBefore.dy+78);
   await undo();
   assert.deepEqual(await boardState(),initial);
 
@@ -487,6 +499,12 @@ async function exercise(page, base) {
   await verifySoundRoute('long text');
   assert(wind.w>getNode(initial,'wind').w);
   assert(getNode(state,'middle').w>getNode(initial,'middle').w,'widening the note widens the owning Part');
+  await node('wind').dblclick({position:{x:25,y:18},timeout:2500});
+  await frame.locator('#body').fill('');
+  await page.keyboard.press('Escape');
+  await frame.waitForFunction(w=>board.nodes.find(n=>n.id==='middle').w<w,getNode(state,'middle').w);
+  await undo();
+  await frame.waitForFunction(w=>board.nodes.find(n=>n.id==='middle').w===w,getNode(state,'middle').w);
   assert.equal(getNode(state,'reference').x,getNode(initial,'reference').x);
   assert.deepEqual(state.edges,initial.edges);
   const editedHub=await geometry('middle');

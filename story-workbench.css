@@ -42,7 +42,7 @@
  display:none;cursor:ns-resize;touch-action:none;color:var(--connector-focus-ink);
  background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:4px
 }
-.node[data-story-role=part].active:not(.story-dragged)>.story-stem-grip{display:grid;place-items:center}
+.node[data-story-role=part]:is(.active,:hover,:focus-within):not(.story-dragged)>.story-stem-grip{display:grid;place-items:center}
 .story-stem-grip svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .node[data-story-role=part]:hover>.part-edit,.part-edit:focus-visible{opacity:1;pointer-events:auto}
 .canvas-gesture .node>.part-edit{visibility:hidden}
