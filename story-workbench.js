@@ -5,6 +5,8 @@
  const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
+ host.style.setProperty('--story-outlet-inset',whiteboardStoryLayout.outletInset+'px');
+ host.style.setProperty('--story-outlet-drop',whiteboardStoryLayout.outletDrop+'px');
  const svgNS='http://www.w3.org/2000/svg';
  const ownershipLines=document.createElementNS(svgNS,'svg');
  ownershipLines.classList.add('story-ownership-lines');
@@ -33,7 +35,7 @@
  const enabled=()=>board&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
  const isPart=node=>role(node)==='part';
  const auto=node=>node?.storyFit===true&&['note','image'].includes(node.type)&&!node.canvasObject&&!node.mediaId;
- const anyStory=()=>board?.nodes.some(node=>role(node)||node.storyFit===true);
+ const anyStory=()=>board?.nodes.some(node=>role(node)||typeof node.storyFit==='boolean');
  const xywh=node=>({x:node.x,y:node.y,w:node.w,h:node.h});
  const setRect=(element,box)=>Object.assign(element.style,{
   left:box.x+'px',top:box.y+'px',width:box.w+'px',height:box.h+'px'
@@ -88,7 +90,10 @@
  function storyCardAppearance(result){
   for(const el of host.children){
    const kind=role(result.byId.get(el.dataset.id)),index=result.numbers.get(el.dataset.id);
-   el.classList.toggle('story-auto',auto(result.byId.get(el.dataset.id)));
+   const node=result.byId.get(el.dataset.id);
+   el.classList.toggle('story-auto',auto(node));
+   el.classList.toggle('story-card',typeof node?.storyFit==='boolean'&&['note','image'].includes(node.type));
+   el.classList.toggle('story-owned-card',el.classList.contains('story-card')&&result.parents.has(el.dataset.id));
    if(!kind)continue;
    el.dataset.storyRole=kind;
    const title=el.querySelector(':scope > .inner h3');
@@ -96,16 +101,20 @@
     const depth=index.split('.').length;
     el.style.setProperty('--story-depth',depth);
     el.classList.toggle('story-root',depth===1);
+    el.classList.toggle('story-branched',!!result.children.get(el.dataset.id)?.some(n=>!role(n)&&n.type!=='frame'));
+    const socket=el.querySelector(':scope > .port.bottom');
+    if(socket)socket.title='从此处拖出连线';
     if(title)title.dataset.storyNumber=index;
    }
   }
  }
 
- let pendingFit=0,projection=null;
+ let pendingFit=0,projection=null,firstDraft=null;
  function fitCards(){
   pendingFit=0;
   if(!enabled()||gesture||!canvas.clientWidth||!canvas.clientHeight)return;
   const lookup=new Map([...host.children].map(el=>[el.dataset.id,el]));
+  if(firstDraft&&(editorId!==firstDraft.id||!board.nodes.includes(firstDraft)))firstDraft=null;
   const changed=[];
   for(const n of board.nodes){
    if(!auto(n))continue;
@@ -116,7 +125,10 @@
     ...[n.body,n.userText,n.annotation].map(value=>textWidth(value,(n.fontSize||16)+'px "Microsoft YaHei", sans-serif')));
    const ratio=img?.naturalWidth?img.naturalWidth/img.naturalHeight:0;
    const hasImage=!!(n.image||n.images?.length);
-   const width=Math.min(362,Math.max(72,phrase+34,hasImage?(ratio?Math.min(340,Math.max(135,250*ratio)):244):0));
+   const empty=!phrase&&!hasImage;
+   if(empty&&editorId===n.id)firstDraft=n;
+   const writing=empty||n===firstDraft;
+   const width=Math.min(362,Math.max(writing?n.w:72,phrase+34,hasImage?(ratio?Math.min(340,Math.max(135,250*ratio)):244):0));
    const widthChanged=n.w!==width;
    if(widthChanged){
     n.w=width;
@@ -125,7 +137,8 @@
    // The shared draw grows the fields before applying the story card padding.
    // Recheck them at the final width, even if Undo restored that same width.
    growContentFields(el);
-   const height=whiteboardSizing.measure(n,el);
+   const measured=whiteboardSizing.measure(n,el);
+   const height=measured===null?null:writing?Math.max(n.h,measured):measured;
    if(!widthChanged&&(height==null||Math.abs(n.h-height)<2))continue;
    if(height!=null)n.h=height;
    changed.push(n);
@@ -164,6 +177,10 @@
  // reads the same projected boxes as the cards, so endpoints never lag behind.
  const boundsBeforeStory=connectorBounds;
  connectorBounds=function(n){return projection?.get(n.id)||boundsBeforeStory(n)};
+ const originalAnchor=anchor;
+ anchor=function(n,side){
+  return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n)):originalAnchor(n,side);
+ };
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
    const id=el.dataset.id;
@@ -397,6 +414,11 @@
  const pointerDown=canvas.onpointerdown;
  canvas.onpointerdown=function(event){
   const el=event.target.closest('.node[data-id]'),node=el&&board?.nodes.find(n=>n.id===el.dataset.id);
+  if(enabled()&&isPart(node)&&event.target.dataset.port==='bottom'&&event.button===0&&!space){
+   pointerDown.call(this,event);
+   if(gesture?.type==='link')gesture.storySocketStart={x:event.clientX,y:event.clientY};
+   return;
+  }
   const active=anyStory();
   const normal=!enabled()||event.button!==0||space||event.shiftKey||gesture||!node||
    event.target.closest('.inline-ui,[data-port],.resize,button,a,input,textarea,select,video,audio,[contenteditable]');
@@ -421,6 +443,23 @@
  };
  const finish=endGesture;
  endGesture=function(event,cancel=false){
+  if(!cancel&&gesture?.storySocketStart&&event?.type==='pointerup'){
+   const {storySocketStart:start,id}=gesture;
+   if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<5)return finish(event,true);
+   const point=worldPoint(event.clientX,event.clientY),surface=document.elementFromPoint(event.clientX,event.clientY);
+   if(enabled()&&surface?.closest('#canvas')===canvas&&!surface.closest('button,details,.inline-ui,.node')&&!connectorTarget(point,id)){
+    const owner=board;
+    finish(event,true);
+    fileMenu(event,[['在这里新建关联卡',()=>{
+     if(!enabled()||board!==owner||!isPart(board.nodes.find(n=>n.id===id)))return;
+     const noteId=uid();
+     newIdea({id:noteId,x:point.x,y:point.y});
+     board.edges.push({id:uid(),from:id,to:noteId,fromSide:'bottom',toSide:'top',portsExplicit:true,label:''});
+     drawEdges();change();
+    }]]);
+    return;
+   }
+  }
   if(gesture?.type!=='story')return finish(event,cancel);
   const g=gesture;
   if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
@@ -440,7 +479,7 @@
     if(parentId)node.storyParent=parentId;else delete node.storyParent;
     if(managed){
      peers.forEach((peer,i)=>{peer.storyOrder=i});
-     if(!role(node)&&['note','image'].includes(node.type))node.storyFit=true;
+     if(!role(node)&&node.storyFit!==false&&['note','image'].includes(node.type))node.storyFit=true;
     }else{
      delete node.storyOrder;
      node.x=g.original.get(node.id).x+g.point.x-g.start.x;
@@ -464,7 +503,7 @@
   for(const [i,n] of nodes.entries()){
    const mapped=ids.get(n.storyParent);
    if(mapped)n.storyParent=mapped;
-   else if(owner&&canOwn(owner,n)){n.storyParent=owner.id;n.storyOrder=nextRank+i;if(['note','image'].includes(n.type))n.storyFit=true}
+   else if(owner&&canOwn(owner,n)){n.storyParent=owner.id;n.storyOrder=nextRank+i;if(n.storyFit!==false&&['note','image'].includes(n.type))n.storyFit=true}
    else delete n.storyParent;
   }
  }
@@ -526,11 +565,21 @@
   cancelCanvasGesture();
   const row=partRow(id),neighbor=row?.peers[row.index+offset];
   if(!neighbor)return;
-  const {tree,anchor,parentId,index}=row;
+  placeExistingPart(row, row.parentId, row.index+offset, neighbor);
+ }
+ function promotePart(id){
+  if(!enabled())return;
+  cancelCanvasGesture();
+  const row=partRow(id),parent=row?.parentId&&partRow(row.parentId);
+  if(parent)placeExistingPart(row,parent.parentId,parent.index+1,parent.anchor);
+ }
+ function placeExistingPart(row,parentId,index,neighbor){
+  const {tree,anchor}=row;
   undoPoint();
   if(!board.storyOrigin)board.storyOrigin=origin();
-  sequence(tree,anchor,parentId,index+offset).forEach((part,i)=>{part.storyOrder=i});
-  selectNode(id);
+  if(parentId)anchor.storyParent=parentId;else delete anchor.storyParent;
+  sequence(tree,anchor,parentId,index).forEach((part,i)=>{part.storyOrder=i});
+  selectNode(anchor.id);
   revealPart(anchor,neighbor);
   change();
   canvas.focus({preventScroll:true});
@@ -653,6 +702,7 @@
   const moves=[];
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
+  if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
   const choices=[['before','在前面新建 Part'],['after','在后面新建 Part'],['inside','在里面新建子 Part']];
   const inserts=choices.filter(([location])=>location!=='inside'||row.tree.numbers.get(id).split('.').length<maximumDepth)
    .map(([location,label])=>[label,run(()=>createFrame('part',{id,location}))]);
@@ -685,7 +735,13 @@
   fitToolList();
   menu.scrollTop=0;
  });
- action('新建灵感卡',()=>{if(enabled())addNote(undefined,{storyFit:true})});
+ function newIdea(data={}){
+  if(!enabled())return;
+  const z=view().z;
+  const w=Math.max(72,Math.min(362,(canvas.clientWidth-32)/z,Math.max(264,208/z)));
+  addNote(undefined,{storyFit:true,w,h:Math.max(128,Math.min(176,100/z)),...data});
+ }
+ action('新建灵感卡',()=>newIdea());
  action('新建灵感文件夹',()=>createFrame('folder'));
  const camera=document.createElement('input');
  camera.type='file';

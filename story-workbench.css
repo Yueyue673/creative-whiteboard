@@ -17,13 +17,18 @@
 #nodes>.node[data-story-role]>.inner h3{font-size:16px;line-height:24px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0}
 #nodes>.node[data-story-role="part"] h3::before{content:attr(data-story-number);margin-right:.55em;color:var(--ui-text,#365e56);opacity:.75;font-variant-numeric:tabular-nums}
 #nodes>.node[data-story-role]>.resize{display:none}
-#nodes>.node.story-auto.resizable-note>.resize{display:none}
-#nodes>.node.story-auto .edit-scroll{padding:8px 12px}
-#nodes>.node.story-auto .edit-scroll>:is(textarea,.note-markdown){flex-shrink:0}
-#nodes>.node.story-auto .edit-scroll>textarea{display:block}
-#nodes>.node.story-auto .edit-scroll>.cell-images{display:block;flex:none;margin:4px 0}
-#nodes>.node.story-auto .edit-scroll>.cell-images figure{height:auto;width:100%}
-#nodes>.node.story-auto .edit-scroll>.cell-images img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain}
+#nodes>.node[data-story-role="part"]>.port.bottom{left:calc(var(--story-outlet-inset) - 1px);top:calc(100% + var(--story-outlet-drop) + 1px)}
+/* Reserve the inside of a shallow heading for reordering, even in overview. */
+#nodes>.node[data-story-role="part"]>.port.top{clip-path:inset(0 0 35%)}
+#nodes>.node[data-story-role="part"]:not(.story-branched)::before{content:"";position:absolute;top:calc(100% + 1px);left:calc(var(--story-outlet-inset) - 1px);height:var(--story-outlet-drop);border-left:1px solid var(--archive-guide,#689b90);pointer-events:none}
+#nodes>.node[data-story-role="part"]:hover>.port.bottom{opacity:1;pointer-events:auto}
+#nodes>.node.story-owned-card>.note-corner{display:none}
+#nodes>.node.story-card .edit-scroll{padding:8px 12px}
+#nodes>.node.story-card .edit-scroll>:is(textarea,.note-markdown){flex-shrink:0}
+#nodes>.node.story-card .edit-scroll>textarea{display:block}
+#nodes>.node.story-card .edit-scroll>.cell-images{display:block;flex:none;margin:4px 0}
+#nodes>.node.story-card .edit-scroll>.cell-images figure{height:auto;width:100%}
+#nodes>.node.story-card .edit-scroll>.cell-images img{display:block;width:100%;height:auto;max-height:420px;object-fit:contain}
 #nodes>.node.story-dragged{cursor:grabbing;z-index:calc(12 + var(--story-depth,0));opacity:.87;pointer-events:none}
 #nodes>.node:not(.frame).story-dragged{z-index:30}
 #nodes>.node.story-dragged>.block-actions,#nodes>.node.story-dragged>.port{display:none}

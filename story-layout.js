@@ -105,6 +105,8 @@
 
  // The stem is local to the Part: 18 px from its left edge and 16 px
  // below its bottom. The branches are free to adapt beyond that junction.
+ const outletInset=18,outletDrop=16;
+ function outlet(box){return {x:box.x+outletInset,y:box.y+box.h+outletDrop}}
  function branches(tree,boxes){
   const groups=[];
   for(const [id,children] of tree.children){
@@ -112,8 +114,7 @@
    const part=boxes.get(id),cards=children.filter(child=>child.type!=='frame')
     .map(child=>({id:child.id,box:boxes.get(child.id)})).filter(card=>card.box);
    if(!part||!cards.length)continue;
-   const source={x:part.x+18,y:part.y+part.h};
-   const joint={x:source.x,y:source.y+16};
+   const joint=outlet(part),source={x:joint.x,y:part.y+part.h};
    const lane=tree.boxes.get(cards[0].id),settledPart=tree.boxes.get(id);
    const trunkX=lane.x+part.x-settledPart.x-13;
    const targets=cards.map(({id,box})=>({id,x:box.x,y:box.y+Math.min(25,box.h/2)}));
@@ -124,5 +125,5 @@
   return groups;
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,heading,maximumDepth};
+ window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletInset,outletDrop,heading,maximumDepth};
 })();

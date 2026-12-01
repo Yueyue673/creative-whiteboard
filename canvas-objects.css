@@ -27,6 +27,11 @@
 #nodes>.node.object-resizable>.object-handle:is(.handle-n,.handle-s,.handle-w,.handle-e)::before{display:none}#nodes>.node.object-resizable>.port{z-index:17}
 #nodes>.node.object-resizable:has(>.inner.live-layout)>.object-handle:is(.handle-n,.handle-s,.handle-w,.handle-e){display:none!important}
 .node.object-resizable>.port{display:none}.node.object-resizable.active>.port{display:block}
+@media(hover:hover) and (pointer:fine){
+ #nodes>.object-resizable:not(.drawing-outline):hover>:is(.object-handle,.port){display:block}
+ #nodes>.object-resizable>.object-handle:focus-visible{display:block;opacity:1}
+}
+#nodes>.node.object-resizable>.resize.object-handle::before{width:calc(var(--port-mark) * min(var(--canvas-control-scale,1),var(--handle-limit,1)));height:calc(var(--port-mark) * min(var(--canvas-control-scale,1),var(--handle-limit,1)));box-sizing:border-box}
 .node.table>.inner>.inline-toolbar{zoom:calc(1 / var(--object-scale,1))}
 /* Canvas scale belongs to the object on the board, never to the expanded writing surface. */
 .node.table.immersive-surface>.inner{zoom:1!important}

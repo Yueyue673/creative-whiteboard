@@ -485,20 +485,20 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  background:var(--archive-grain),var(--folio-stock);pointer-events:none
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-root)>.inner h3::before{border-color:#53675c65}
-:root[data-appearance="archive-paper"] #nodes>.node:is(.paper-card,.story-auto.image){
+:root[data-appearance="archive-paper"] #nodes>.node:is(.paper-card,.story-card.image){
  border-color:var(--paper-edge,#837e70);border-radius:2px;box-shadow:1px 2px 0 #5b514029,0 4px 8px #342d1f0e
 }
 /* Print the rule on the slip, not over the authored text or artwork. */
-:root[data-appearance="archive-paper"] #nodes>.story-auto.note .edit-scroll{
+:root[data-appearance="archive-paper"] #nodes>.story-card.note .edit-scroll{
  background-image:var(--archive-grain)
 }
-:root[data-appearance="archive-paper"] #nodes>.story-auto .edit-scroll:has(>.cell-images,>textarea:not(.empty-field):nth-of-type(2))>textarea:first-of-type{
+:root[data-appearance="archive-paper"] #nodes>.story-card .edit-scroll:has(>.cell-images,>textarea:not(.empty-field):nth-of-type(2))>textarea:first-of-type{
  background:linear-gradient(90deg,var(--paper-edge),var(--paper-edge)) left bottom 5px/100% 1px no-repeat
 }
-:root[data-appearance="archive-paper"] #nodes>.story-auto.image .edit-scroll .cell-images img{
+:root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll .cell-images img{
  border-radius:0;outline:1px solid var(--paper-edge);outline-offset:-1px
 }
-:root[data-appearance="archive-paper"] #nodes>.story-auto.image .edit-scroll{
+:root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll{
  background:radial-gradient(circle at 3px 9px,var(--paper-edge) 1px,transparent 1.7px) 1px 0/6px 20px repeat-y,
   linear-gradient(90deg,transparent 7px,var(--paper-edge) 7px 8px,transparent 8px)
 }

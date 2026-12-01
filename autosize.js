@@ -55,8 +55,8 @@
  const oldFit=fitContentLayouts;fitContentLayouts=function(){oldFit();schedule()};
  // Set the mode after the existing resize code creates its undo checkpoint.
  const oldMove=canvas.onpointermove;canvas.onpointermove=function(e){const g=gesture;oldMove(e);if(g?.type==='resize'&&g.changed){const n=board.nodes.find(n=>n.id===g.id);if(n)n.sizeMode='manual'}};
- function setMode(id,mode){const n=board.nodes.find(n=>n.id===id);if(!n||n.type!=='note')return;undoPoint();n.sizeMode=mode;change();if(mode==='auto')schedule()}
- const oldMenu=fileMenu;fileMenu=function(e,items){const id=e.target.closest?.('.node[data-id]')?.dataset.id,n=board?.nodes.find(n=>n.id===id);if(n?.type==='note')items=[...items.filter(([label])=>label!=='按内容调整大小'),[automatic(n)?'固定当前尺寸':'自动适应内容',()=>setMode(id,automatic(n)?'manual':'auto')]];return oldMenu(e,items)};
+ function setMode(id,mode){const n=board.nodes.find(n=>n.id===id);if(!n||n.type!=='note')return;undoPoint();n.sizeMode=mode;if(typeof n.storyFit==='boolean'){n.storyFit=mode==='auto';drawNodes()}change();if(mode==='auto')schedule()}
+ const oldMenu=fileMenu;fileMenu=function(e,items){const id=e.target.closest?.('.node[data-id]')?.dataset.id,n=board?.nodes.find(n=>n.id===id);const follows=automatic(n)||window.whiteboardStory?.auto(n);if(n?.type==='note')items=[...items.filter(([label])=>label!=='按内容调整大小'),[follows?'固定当前尺寸':'自动适应内容',()=>setMode(id,follows?'manual':'auto')]];return oldMenu(e,items)};
  document.addEventListener('input',e=>{if(e.target.closest('.node'))invalidate(e.target)});
  document.addEventListener('load',e=>{if(e.target.matches?.('.node img'))invalidate(e.target)},true);
  document.addEventListener('loadedmetadata',e=>{if(e.target.matches?.('.node video'))invalidate(e.target)},true);

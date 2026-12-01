@@ -112,6 +112,7 @@
  function fitBlock(id){
   const n=board.nodes.find(n=>n.id===id),el=document.querySelector('.node[data-id="'+CSS.escape(id)+'"]');if(!n||!el)return;
   const area=el.querySelector('.edit-scroll');if(!area)return;
+  if(n.storyFit===false){undoPoint();n.storyFit=true;n.sizeMode='auto';drawNodes();change();return}
   const table=area.querySelector('.edit-table'),doc=area.querySelector('.inline-document');
   let height;
   if(doc)height=440;
