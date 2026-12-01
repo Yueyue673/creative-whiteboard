@@ -279,6 +279,53 @@ async function exercise(page, base) {
   await undo();
   assert.deepEqual(await boardState(),initial);
 
+  await start('opening');
+  await move(await headerPoint('middle'));
+  await move(await headerPoint('middle'));
+  await frame.waitForFunction(()=>document.querySelector('.story-drop-status').textContent==='放入 展开',
+    null,{timeout:2500});
+  await mouse.up();
+  assert.equal(getNode(await boardState(),'opening').storyParent,'middle');
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+
+  await mouse.click(...await headerPoint('opening'));
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'移入其他 Part',exact:true}).click();
+  await frame.getByLabel('目标段落').selectOption('middle');
+  await frame.getByRole('button',{name:'移入',exact:true}).click();
+  assert.equal(getNode(await boardState(),'opening').storyParent,'middle');
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+
+  await mouse.click(...await headerPoint('middle',.35));
+  const grip=node('middle').getByRole('button',{name:'上下拖动调节接头长度'});
+  const gripPoint=await point(grip),stemBefore=await geometry('middle');
+  const portraitBeforeStem=await node('portrait').boundingBox();
+  await mouse.move(...gripPoint);await mouse.down();
+  assert.equal(await frame.evaluate(()=>gesture?.type),'story-stem',JSON.stringify(await grip.evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,4).map(e=>[e.tagName,e.className?.baseVal??e.className]);
+  })));
+  await move([gripPoint[0],gripPoint[1]+78]);
+  assert.equal((await geometry('middle')).dy,stemBefore.dy+78,JSON.stringify({errors,state:await frame.evaluate(()=>({
+   type:gesture?.type,length:gesture?.length,zoom:view().z
+  }))}));
+  assert.deepEqual(await boardState(),initial,'stem preview does not write on pointer move');
+  await cancel();
+  assert.equal((await geometry('middle')).dy,stemBefore.dy);
+  assert.deepEqual(await boardState(),initial);
+  const gripAgain=await point(grip);
+  await mouse.move(...gripAgain);await mouse.down();
+  await move([gripAgain[0],gripAgain[1]+78]);await mouse.up();
+  assert.equal(getNode(await boardState(),'middle').storyStemLength,stemBefore.dy+78);
+  assert((await node('portrait').boundingBox()).y>portraitBeforeStem.y);
+  assert(await frame.evaluate(()=>persist()));
+  const savedStem=await(await fetch(base+'/api/boards/wind')).json();
+  assert.equal(getNode(savedStem,'middle').storyStemLength,stemBefore.dy+78);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
+
   const beforeOpening=await headerPoint('opening',.12);
   await start('first');
   await move(beforeOpening);
@@ -439,7 +486,7 @@ async function exercise(page, base) {
   await verifyLabel();
   await verifySoundRoute('long text');
   assert(wind.w>getNode(initial,'wind').w);
-  assert(getNode(state,'middle').w>=getNode(initial,'middle').w,'the owning Part accommodates wrapped text');
+  assert(getNode(state,'middle').w>getNode(initial,'middle').w,'widening the note widens the owning Part');
   assert.equal(getNode(state,'reference').x,getNode(initial,'reference').x);
   assert.deepEqual(state.edges,initial.edges);
   const editedHub=await geometry('middle');

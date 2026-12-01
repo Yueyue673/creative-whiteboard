@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,maximumDepth}=whiteboardStoryLayout;
+ const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,stemLength,maximumDepth}=whiteboardStoryLayout;
  const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
@@ -244,7 +244,26 @@
      if(excerpt.textContent!==node.body)excerpt.textContent=node.body;
     }else excerpt?.remove();
     const socket=el.querySelector(':scope > .port.bottom');
-   if(socket)socket.title='拖到空处添加卡，或拖到已有卡连线';
+    el.style.setProperty('--story-outlet-drop',stemLength(node)+'px');
+    if(socket)socket.title='拖到空处添加卡，或拖到已有卡连线';
+    if(enabled()&&!el.querySelector('.story-stem-grip')){
+     const grip=document.createElement('button');
+     grip.type='button';grip.className='story-stem-grip inline-ui';
+     grip.title='上下拖动调节接头长度';
+     grip.setAttribute('aria-label',grip.title);
+     grip.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M5 6l3-3 3 3M5 10l3 3 3-3"/></svg>';
+     grip.onkeydown=event=>{
+      if(!['ArrowUp','ArrowDown','Home'].includes(event.key)||!enabled())return;
+      event.preventDefault();event.stopPropagation();
+      const current=board.nodes.find(part=>part.id===node.id);
+      if(!isPart(current))return;
+      const length=event.key==='Home'?whiteboardStoryLayout.outletDrop:stemLength(current)+(event.key==='ArrowUp'?-4:4);
+      saveStemLength(current,stemLength({storyStemLength:length}));
+      host.querySelector('[data-id="'+CSS.escape(node.id)+'"] .story-stem-grip')?.focus({preventScroll:true});
+     };
+     grip.onpointerdown=event=>startStemDrag(event,node.id);
+     el.append(grip);
+    }
     if(enabled()&&!el.querySelector('.part-edit')){
      const edit=document.createElement('button');edit.type='button';edit.className='part-edit inline-ui';
      edit.setAttribute('aria-label','编辑段落');edit.title='编辑段落';edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 10-10 4 4L9 19l-5 1zM13 7l4 4"/></svg>';
@@ -331,7 +350,8 @@
   if(board&&paintedTree)showLineFocus(gesture?.type==='story'?gesture.base:paintedTree);
  };
  anchor=function(n,side){
-  return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n)):originalAnchor(n,side);
+  const source=gesture?.type==='story-stem'&&gesture.node===n?{storyStemLength:gesture.length}:n;
+  return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n),source):originalAnchor(n,side);
  };
  // A named relation between two bottom joints has its own smooth arc,
  // clear of both the Part labels and the cards in the bank below.
@@ -480,7 +500,9 @@
     if(boxes.some(box=>contains(box,point,14+extra)))return id;
    }else if(boxes.some(box=>contains(box,point,-Math.min(6,box.w/4,box.h/4))))return id;
   }
-  return null;
+  g.cardBanks??=branches(g.base,g.base.boxes).filter(group=>group.bank);
+  const bank=g.cardBanks.find(group=>admissible(g,g.base.byId.get(group.id))&&contains(group.bank,point));
+  return bank?.id??null;
  }
 
  function approachingPocket(offer,point,z){
@@ -792,6 +814,27 @@
   }
   drawEdges();
   showNestSlot(g,preview);
+  pauseToNest(g,point);
+ }
+
+ function pauseToNest(g,point){
+  const id=g.drop?.intent==='order'?g.drop.targetId:null;
+  const target=g.base.byId.get(id),box=projection?.get(id);
+  const margin=box?.w*.28;
+  const center=target&&box&&admissible(g,target)&&g.base.parents.get(g.node.id)!==id&&
+   point.x>=box.x+margin&&point.x<=box.x+box.w-margin&&point.y>=box.y&&point.y<=box.y+whiteboardStoryLayout.heading;
+  const old=g.nestPause;
+  if(center&&old?.id===id&&Math.hypot(point.x-old.point.x,point.y-old.point.y)*view().z<=5)return;
+  clearTimeout(old?.timer);g.nestPause=null;
+  if(!center||!isPart(g.node))return;
+  const timer=setTimeout(()=>{
+   if(gesture!==g||g.nestPause?.id!==id)return;
+   const radius=12/view().z,at=g.point;
+   const index=(g.base.children.get(id)||[]).filter(isPart).length;
+   g.facePocket={box:{x:at.x-radius,y:at.y-radius,w:radius*2,h:radius*2},drop:{parentId:id,index,intent:'nest',targetId:id}};
+   updateDrag(g,at);
+  },480);
+  g.nestPause={id,point,timer};
  }
 
  // At overview scale, the transparent targets of a child and its parent can overlap.
@@ -853,7 +896,36 @@
   refreshSelectionUI();
  };
  const pointerMove=canvas.onpointermove;
+ function saveStemLength(node,length){
+  if(stemLength(node)===length)return;
+  undoPoint();
+  node.storyStemLength=length;
+  render();change();
+ }
+ function startStemDrag(event,id){
+  if(event.button!==0||!enabled()||gesture)return;
+  const node=board.nodes.find(part=>part.id===id);
+  if(!isPart(node))return;
+  event.preventDefault();event.stopPropagation();
+  const length=stemLength(node);
+  gesture={type:'story-stem',pointerId:event.pointerId,node,length,originalLength:length,startY:event.clientY};
+  canvas.focus({preventScroll:true});
+  canvas.setPointerCapture(event.pointerId);
+ }
  canvas.onpointermove=function(event){
+  if(gesture?.type==='story-stem'){
+   const g=gesture;
+   if(event.pointerId!==g.pointerId)return;
+   const length=stemLength({storyStemLength:g.originalLength+(event.clientY-g.startY)/view().z});
+   if(length===g.length)return;
+   g.length=length;
+   const preview=layout(board.nodes.map(node=>node===g.node?{...node,storyStemLength:length}:node),origin(),titleWidth);
+   projection=preview.boxes;
+   paintProjection(projection);
+   storyCardAppearance(preview);
+   showOwnership(preview);drawEdges();
+   return;
+  }
   if(!gesture)highlightOutlet(event.target,nearestBottomOutlet(event.target,event.clientX,event.clientY));
   if(gesture?.storySocketStart){
    if(event.pointerId!==gesture.pointerId)return;
@@ -873,6 +945,14 @@
  let lastPartTap=null;
  const finish=endGesture;
  endGesture=function(event,cancel=false){
+  if(gesture?.type==='story-stem'){
+   const g=gesture;
+   if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
+   gesture=null;projection=null;
+   if(!cancel&&enabled()&&g.length!==g.originalLength)saveStemLength(g.node,g.length);
+   else render();
+   return;
+  }
   if(gesture?.storySocketStart){
    if(event.pointerId!==undefined&&event.pointerId!==gesture.pointerId)return;
    outletHint.hidden=true;
@@ -892,6 +972,7 @@
   const g=gesture;
   if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
   cancelAnimationFrame(g.motion?.frame);
+  clearTimeout(g.nestPause?.timer);
   gesture=null;
   projection=null;
   clearDrop();
@@ -961,8 +1042,9 @@
 
  function fileTarget(event){
   const point=worldPoint(event.clientX,event.clientY),result=currentLayout();
-  return [...result.boxes].filter(([id,box])=>role(result.byId.get(id))&&contains(box,point))
+  const frame=[...result.boxes].filter(([id,box])=>role(result.byId.get(id))&&contains(box,point))
    .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0]?.[0];
+  return frame??branches(result,result.boxes).find(group=>group.bank&&contains(group.bank,point))?.id;
  }
  canvas.addEventListener('dragover',event=>{
   if(!enabled()||!anyStory()||event.target.closest('.inline-ui')||
@@ -1147,12 +1229,37 @@
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
+  const branch={base:row.tree,node:row.anchor,ids:descendants(row.tree,id)};
+  if(board.nodes.some(target=>isPart(target)&&target.id!==row.parentId&&admissible(branch,target)))
+   moves.push(['移入其他 Part',run(()=>choosePartParent(id))]);
   const choices=[['before','在前面新建 Part'],['after','在后面新建 Part'],['inside','在里面新建子 Part']];
   const inserts=choices.filter(([location])=>location!=='inside'||row.tree.numbers.get(id).split('.').length<maximumDepth)
    .map(([location,label])=>[label,run(()=>createFrame('part',{id,location}))]);
   return [...moves,...inserts];
  }
  window.whiteboardStory.partActions=partActions;
+ function choosePartParent(id){
+  const row=partRow(id),owner=board;
+  if(!row)return;
+  showDialog('<h2>移入其他 Part</h2><label for="storyNewParent">目标段落</label><select id="storyNewParent"></select>',[
+   ['取消',()=>$('dialog').close()],['移入',()=>{
+    if(board!==owner||!enabled())return;
+    const current=partRow(id),target=current?.tree.byId.get($('storyNewParent').value);
+    if(!target||target.id===current.parentId||
+       !admissible({base:current.tree,node:current.anchor,ids:descendants(current.tree,id)},target))return;
+    $('dialog').close();
+    const count=(current.tree.children.get(target.id)||[]).filter(isPart).length;
+    placeExistingPart(current,target.id,count,target);
+   }]
+  ]);
+  const branch={base:row.tree,node:row.anchor,ids:descendants(row.tree,id)};
+  for(const targetId of row.tree.numbers.keys()){
+   const target=row.tree.byId.get(targetId);
+   if(targetId!==row.parentId&&admissible(branch,target))
+    $('storyNewParent').add(new Option(target.title||'未命名 Part',targetId));
+  }
+  $('storyNewParent').focus();
+ }
  // Pointer capture delivers the trailing native double-click to the canvas,
  // even though the second release just opened the Part editor.
  canvas.addEventListener('dblclick',event=>{

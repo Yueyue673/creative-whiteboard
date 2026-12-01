@@ -36,6 +36,14 @@
 .part-excerpt{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:19px}
 .part-edit{position:absolute;right:3px;top:3px;padding:3px!important;width:23px;height:23px;color:var(--ui-muted);border:1px solid var(--ui-line);background:var(--ui-panel);border-radius:3px;opacity:0;pointer-events:none}
 .part-edit svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.story-stem-grip{
+ position:absolute;left:calc(50% + 14px);top:calc(100% + var(--story-outlet-drop) + 1px);
+ transform:translateY(-50%);width:24px;height:24px;padding:4px;
+ display:none;cursor:ns-resize;touch-action:none;color:var(--connector-focus-ink);
+ background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:4px
+}
+.node[data-story-role=part].active:not(.story-dragged)>.story-stem-grip{display:grid;place-items:center}
+.story-stem-grip svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .node[data-story-role=part]:hover>.part-edit,.part-edit:focus-visible{opacity:1;pointer-events:auto}
 .canvas-gesture .node>.part-edit{visibility:hidden}
 #nodes>.node[data-story-role="part"]:hover>.port.bottom{opacity:1;pointer-events:auto}

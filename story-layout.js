@@ -46,7 +46,7 @@
    const hasText=Boolean(node.body?.trim()),header=heading+(hasText?48:0);
    // A small fan opens under the socket. Large banks wrap into columns
    // with a clear channel for the second and subsequent cards.
-   const count=Math.min(cards.length,Math.max(3,Math.ceil(Math.sqrt(cards.length))));
+   const count=Math.min(cards.length,Math.max(4,Math.ceil(Math.sqrt(cards.length))));
    const columns=Array.from({length:count},()=>[]);
    cards.forEach((card,i)=>columns[i%count].push(card));
    const widths=columns.map(list=>maxWidth(list)+(list.length>1?12:0));
@@ -115,7 +115,8 @@
    let columnX=left;
    for(const [i,column] of entry.columns.entries()){
     const channel=column.length>1?12:0,width=entry.widths[i]-channel;
-    let y=railBottom+cardBankGap;
+    const owner=boxes.get(entry.node.id);
+    let y=Math.max(railBottom+cardBankGap,owner.y+owner.h+stemLength(entry.node)+44);
     for(const card of column)y=placeCard(card,columnX+channel+(width-card.w)/2,y,obstacles);
     columnX+=entry.widths[i]+gap;
    }
@@ -144,7 +145,11 @@
  }
 
  const outletDrop=16;
- function outlet(box){return {x:box.x+box.w/2,y:box.y+box.h+outletDrop}}
+ function stemLength(node){
+  const length=node?.storyStemLength;
+  return Number.isFinite(length)?Math.min(180,Math.max(8,Math.round(length))):outletDrop;
+ }
+ function outlet(box,node){return {x:box.x+box.w/2,y:box.y+box.h+stemLength(node)}}
  function fanPath(joint,x,y){
   if(Math.abs(x-joint.x)<.01)return 'M '+joint.x+' '+joint.y+' V '+y;
   const bend=(y-joint.y)*.46;
@@ -155,7 +160,7 @@
   for(const id of tree.numbers.keys()){
    const part=boxes.get(id);
    if(!part)continue;
-   const joint=outlet(part),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
+   const joint=outlet(part,tree.byId.get(id)),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
    const columns=tree.columnsByOwner.get(id)||[];
    const cardBoxes=new Map(columns.flatMap(column=>column.map(node=>[node.id,boxes.get(node.id)]))
     .filter(([,box])=>box&&box.x>=part.x-.1&&box.x+box.w<=part.x+part.w+.1&&box.y>source.y));
@@ -169,6 +174,8 @@
     const bottom=Math.max(...owned.map(box=>box.y+box.h))+10;
     bank=rect(left,top,right-left,bottom-top);
    }
+   const taps=[];
+   const distributionY=bank&&columns.some(column=>column.length>1)?bank.y+6:null;
    for(const column of columns){
     const cards=column.filter(node=>cardBoxes.has(node.id)&&(!visible||visible(id,node)))
      .map(node=>({id:node.id,box:cardBoxes.get(node.id)}));
@@ -176,20 +183,29 @@
     if(column.length===1){
      const {id,box}=cards[0];
      const x=box.x+box.w/2;
-     targets.push({id,toSide:'top',path:fanPath(joint,x,box.y),mid:{x:(joint.x+x)/2,y:(joint.y+box.y)/2}});
+     const start=distributionY===null?joint:{x,y:distributionY};
+     if(distributionY!==null)taps.push(x);
+     targets.push({id,toSide:'top',path:fanPath(start,x,box.y),mid:{x:(start.x+x)/2,y:(start.y+box.y)/2}});
      continue;
     }
     const settled=cards.filter(card=>moving?.has(id)||!moving?.has(card.id));
     const rail=Math.min(...(settled.length?settled:cards).map(card=>card.box.x))-10;
     const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(card=>card.box.y+card.box.h/2);
-    rails.push(fanPath(joint,rail,top-8)+' V '+Math.max(...ends));
+    if(distributionY!==null){
+     taps.push(rail);
+     rails.push('M '+rail+' '+distributionY+' V '+Math.max(...ends));
+    }else rails.push(fanPath(joint,rail,top-8)+' V '+Math.max(...ends));
     cards.forEach((card,i)=>targets.push({id:card.id,toSide:'left',path:'M '+rail+' '+ends[i]+' H '+card.box.x,
      mid:{x:(rail+card.box.x)/2,y:ends[i]}}));
+   }
+   if(taps.length){
+    const left=Math.min(...taps),right=Math.max(...taps),entry=Math.max(left,Math.min(right,joint.x));
+    rails.unshift(fanPath(joint,entry,distributionY)+' M '+left+' '+distributionY+' H '+right);
    }
    groups.push({id,source,joint,bank,rails,targets});
   }
   return groups;
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletDrop,heading,maximumDepth};
+ window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletDrop,stemLength,heading,maximumDepth};
 })();
