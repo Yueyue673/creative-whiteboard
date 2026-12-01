@@ -136,6 +136,52 @@ async function exercise(page, base) {
     assert.deepEqual(occluders,[]);
   };
   await verifyLabel();
+  const verifySoundRoute = async stage => {
+    const route=await frame.locator('[data-edge=sound] .connector-line').evaluate(path=>{
+      const bounds=id=>document.querySelector('#nodes>[data-id="'+id+'"]').getBoundingClientRect();
+      const s=bounds('reference'),t=bounds('pause'),obstacle=bounds('portrait'),textCard=bounds('wind');
+      const length=path.getTotalLength(),ctm=path.getScreenCTM();
+      const at=n=>path.getPointAtLength(n).matrixTransform(ctm);
+      const start=at(0),end=at(length),out=at(Math.min(2,length/4)),into=at(Math.max(0,length-2));
+      // The application draws the line behind the cards. Inspect the actual SVG
+      // in screen coordinates at most one CSS pixel apart, including the stroke.
+      const scale=Math.max(Math.hypot(ctm.a,ctm.b),Math.hypot(ctm.c,ctm.d));
+      const steps=Math.max(1,Math.ceil(length*scale)),halfStroke=parseFloat(getComputedStyle(path).strokeWidth)*scale/2;
+      let blocked=0,blockedByText=0,reentersEndpoint=false;
+      const intersects=(p,b)=>p.x>=b.left-halfStroke&&p.x<=b.right+halfStroke&&p.y>=b.top-halfStroke&&p.y<=b.bottom+halfStroke;
+      const inside=(p,b)=>p.x>b.left+.5&&p.x<b.right-.5&&p.y>b.top+.5&&p.y<b.bottom-.5;
+      for(let step=0;step<=steps;step++){
+        const p=at(length*step/steps);
+        if(intersects(p,obstacle))blocked++;
+        if(intersects(p,textCard))blockedByText++;
+        if(inside(p,s)||inside(p,t))reentersEndpoint=true;
+      }
+      const arrow=path.getAttribute('marker-end'),id=arrow?.match(/^url\(#([^)]*)\)$/)?.[1];
+      const caption=path.parentElement.querySelector('text').getBoundingClientRect();
+      return {
+        path:path.getAttribute('d'),steps,blocked,blockedByText,reentersEndpoint,originError:Math.hypot(start.x-(s.left+s.right)/2,start.y-s.top),
+        endError:Math.hypot(end.x-(t.left+t.right)/2,end.y-t.bottom),
+        leavesTop:out.y<start.y,entersBottom:into.y>end.y,
+        arrow,orientation:id&&document.getElementById(id)?.getAttribute('orient'),
+        hitAligned:path.getAttribute('d')===path.parentElement.querySelector('.connector-hit').getAttribute('d'),
+        captionClear:caption.width>0&&caption.height>0&&(caption.right<=obstacle.left||caption.left>=obstacle.right||caption.bottom<=obstacle.top||caption.top>=obstacle.bottom)
+      };
+    });
+    if(process.env.STORY_SKELETON_ROUTE_TRACE){
+      const state=await boardState();
+      console.log(stage,JSON.stringify({route,boxes:state.nodes.map(({id,x,y,w,h})=>[id,x,y,w,h])}));
+    }
+    assert(route.steps>100,'the entire cross-Part line was sampled');
+    assert(route.originError<1&&route.endError<1,'reference.top and pause.bottom must stay attached: '+JSON.stringify(route));
+    assert(route.leavesTop&&route.entersBottom&&route.hitAligned,'the visible route uses the original port directions and hit area');
+    assert.equal(route.arrow,'url(#connectorArrow)');
+    assert.equal(route.orientation,'auto');
+    assert.equal(route.blocked,0,route.blocked+' of '+(route.steps+1)+' drawn points on “提前半拍” intersect the portrait');
+    assert.equal(route.blockedByText,0,'the line also clears the text card immediately beside the portrait');
+    assert.equal(route.reentersEndpoint,false,stage+': the route must not double back through either endpoint card');
+    assert(route.captionClear,'the relationship caption is clear of the portrait');
+  };
+  await verifySoundRoute('initial');
   const ink = async (selector,path) => frame.locator(selector).evaluate((group,path)=>({
     opacity:Number(getComputedStyle(group).opacity),width:parseFloat(getComputedStyle(group.querySelector(path)).strokeWidth)
   }),path);
@@ -329,6 +375,7 @@ async function exercise(page, base) {
   });
   assert.deepEqual(photograph,{aspect:96/256,fit:'contain',contained:true});
   await verifyGroups(await boardState());
+  await verifySoundRoute('replaced portrait');
   await node('wind').dblclick({position:{x:25,y:18}});
   const longText='风穿过走廊，先碰到纸，再吹开帘子。等脚步声消失，回到开头的空镜。'.repeat(9);
   await frame.locator('#body').fill(longText);
@@ -338,6 +385,7 @@ async function exercise(page, base) {
   const wind=getNode(state,'wind'), photo=getNode(state,'portrait');
   await verifyGroups(state);
   await verifyLabel();
+  await verifySoundRoute('long text');
   assert(wind.w>getNode(initial,'wind').w);
   assert(getNode(state,'middle').w>=getNode(initial,'middle').w,'the owning Part accommodates wrapped text');
   assert.equal(getNode(state,'reference').x,getNode(initial,'reference').x);

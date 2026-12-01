@@ -246,8 +246,9 @@
  connectorBounds=function(n){return projection?.get(n.id)||boundsBeforeStory(n)};
  const originalAnchor=anchor;
  const drawManualEdges=drawEdges;
- drawEdges=function(...args){
-  drawManualEdges(...args);
+ drawEdges=function(changedIds){
+  // A third card can move across a hand-drawn relation even if its ends stay still.
+  drawManualEdges(paintedTree?.roots.length?null:changedIds);
   if(board&&paintedTree)showLineFocus(gesture?.type==='story'?gesture.base:paintedTree);
  };
  anchor=function(n,side){
@@ -265,6 +266,88 @@
    if(box&&box.x<right&&box.x+box.w>left)bottom=Math.max(bottom,box.y+box.h);
   }
   return (8*(bottom+44)-sides.p.y-sides.q.y)/6;
+ }
+
+ // Keep the original curve wherever it is visible. When cards cover it,
+ // try a smooth passage along each outside edge of the obstructed area.
+ function cardRelationRoute(a,b,sides,direct){
+  if(!paintedTree?.roots.length||a.type==='frame'||b.type==='frame')return null;
+  if(!paintedTree.parents.has(a.id)&&!paintedTree.parents.has(b.id))return null;
+  const bounds=node=>projection?.get(node.id)||paintedTree.boxes.get(node.id)||node;
+  const {p,q,from,to}=sides;
+  const near=board.nodes.filter(n=>n!==a&&n!==b).map(bounds);
+  const sample=curve=>{
+   const {p,c1,c2,q}=curve,points=[];
+   const length=Math.hypot(p.x-c1.x,p.y-c1.y)+Math.hypot(c1.x-c2.x,c1.y-c2.y)+Math.hypot(c2.x-q.x,c2.y-q.y);
+   const steps=Math.min(160,Math.max(8,Math.ceil(length/10)));
+   for(let i=0;i<=steps;i++){
+    const t=i/steps,s=1-t;
+    points.push({x:s*s*s*p.x+3*s*s*t*c1.x+3*s*t*t*c2.x+t*t*t*q.x,
+     y:s*s*s*p.y+3*s*s*t*c1.y+3*s*t*t*c2.y+t*t*t*q.y});
+   }
+   return points;
+  };
+  const inCurveBounds=(box,curve)=>{
+   const {p,c1,c2,q}=curve;
+   return box.x-4<=Math.max(p.x,c1.x,c2.x,q.x)&&box.x+box.w+4>=Math.min(p.x,c1.x,c2.x,q.x)&&
+    box.y-4<=Math.max(p.y,c1.y,c2.y,q.y)&&box.y+box.h+4>=Math.min(p.y,c1.y,c2.y,q.y);
+  };
+  const candidates=near.filter(box=>inCurveBounds(box,direct));
+  if(!candidates.length)return null;
+  const original=sample(direct),blocked=candidates.filter(box=>original.some(point=>contains(box,point,4)));
+  if(!blocked.length)return null;
+  const left=Math.min(...blocked.map(n=>n.x))-16,right=Math.max(...blocked.map(n=>n.x+n.w))+16;
+  const top=Math.min(...blocked.map(n=>n.y))-24,bottom=Math.max(...blocked.map(n=>n.y+n.h))+32;
+  const across=p.x<=q.x,down=p.y<=q.y;
+  let best=null;
+  const opposite={top:'bottom',bottom:'top',left:'right',right:'left'};
+  function portTurn(point,side,box,toward){
+   // A route returning along the back of its source must first leave
+   // the paper. Lead it past the nearer side before turning back.
+   if(side==='top'||side==='bottom'){
+    const right=toward.x>=point.x;
+    return {point:{x:right?box.x+box.w+16:box.x-16,y:point.y+(side==='top'?-24:24)},side:right?'right':'left'};
+   }
+   const down=toward.y>=point.y;
+   return {point:{x:point.x+(side==='left'?-24:24),y:down?box.y+box.h+16:box.y-16},side:down?'bottom':'top'};
+  }
+  function passage(start,end,entry,exit){
+   const mid={x:(start.x+end.x)/2,y:(start.y+end.y)/2};
+   const caption={x:mid.x-30,y:mid.y-23,w:60,h:20};
+   const overlaps=n=>n.x<caption.x+caption.w&&n.x+n.w>caption.x&&n.y<caption.y+caption.h&&n.y+n.h>caption.y;
+   if(near.some(overlaps))return;
+   const middleBlocks=[...near,bounds(a),bounds(b)].some(n=>Math.min(start.x,end.x)<n.x+n.w+3&&Math.max(start.x,end.x)>n.x-3&&
+    Math.min(start.y,end.y)<n.y+n.h+3&&Math.max(start.y,end.y)>n.y-3);
+   if(middleBlocks)return;
+   function trace(curves){
+    let path='',length=0;
+    for(const curve of curves){
+     const points=sample(curve);
+     if(near.some(n=>inCurveBounds(n,curve)&&points.some(pt=>contains(n,pt,3)))||
+      points.some(pt=>contains(bounds(a),pt,-1)||contains(bounds(b),pt,-1)))return null;
+     path+=' C '+curve.c1.x+' '+curve.c1.y+', '+curve.c2.x+' '+curve.c2.y+', '+curve.q.x+' '+curve.q.y;
+     for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+    }
+    return {path,length};
+   }
+   let first=trace([connectorCurve(p,start,from,entry)]);
+   if(!first){
+    const lead=portTurn(p,from,bounds(a),start);
+    first=trace([connectorCurve(p,lead.point,from,opposite[lead.side]),connectorCurve(lead.point,start,lead.side,entry)]);
+   }
+   if(!first)return;
+   let last=trace([connectorCurve(end,q,exit,to)]);
+   if(!last){
+    const lead=portTurn(q,to,bounds(b),end);
+    last=trace([connectorCurve(end,lead.point,exit,lead.side),connectorCurve(lead.point,q,opposite[lead.side],to)]);
+   }
+   if(!last)return;
+   const distance=first.length+Math.hypot(start.x-end.x,start.y-end.y)+last.length;
+   if(!best||distance<best.distance)best={distance,mid,path:'M '+p.x+' '+p.y+first.path+' L '+end.x+' '+end.y+last.path};
+  }
+  for(const y of [top,bottom])passage({x:across?left:right,y},{x:across?right:left,y},across?'left':'right',across?'right':'left');
+  for(const x of [left,right])passage({x,y:down?top:bottom},{x,y:down?bottom:top},down?'top':'bottom',down?'bottom':'top');
+  return best;
  }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
@@ -778,7 +861,7 @@
    if(!ids.has(node.id)&&ids.has(node.storyParent)){delete node.storyParent;delete node.storyOrder}
   }
  }
- window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,relationBend};
+ window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,relationBend,cardRelationRoute};
 
  function fileTarget(event){
   const point=worldPoint(event.clientX,event.clientY),result=currentLayout();
