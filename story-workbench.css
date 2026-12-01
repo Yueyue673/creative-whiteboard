@@ -42,6 +42,11 @@
 .story-ownership-lines .story-stem{stroke-width:2}
 .story-ownership-lines .story-trunk,.story-ownership-lines .story-branch{stroke-linejoin:round}
 .story-ownership-lines .story-hub{fill:#78ada1}
+.story-ownership-lines.story-line-focus>g:not(.story-line-related){opacity:.33}
+.story-ownership-lines.story-line-focus>.story-line-related .story-branch-muted{opacity:.32}
+.story-ownership-lines.story-line-focus>.story-line-related path:not(.story-branch-muted){stroke-width:2;vector-effect:non-scaling-stroke}
+#edgePaths.story-line-focus>.connector:not(.story-line-related):not(:hover){opacity:.44}
+#edgePaths.story-line-focus>.story-line-related .connector-line{stroke-width:2.3}
 .story-drop-slot{position:absolute;z-index:5;border:2px dashed #417a70;border-radius:8px;background:#75a99c24;pointer-events:none}
 .story-insert-guide{position:absolute;z-index:36;border-radius:2px;background:var(--archive-guide,#417a70);pointer-events:none}
 .story-nest-slot{position:absolute;z-index:37;box-sizing:border-box;align-content:center;padding:0 5px;overflow:hidden;text-overflow:ellipsis;text-align:center;

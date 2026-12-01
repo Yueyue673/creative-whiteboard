@@ -68,9 +68,11 @@
   }
   if(path.getAttribute('d')!==value)path.setAttribute('d',value);
  }
+ let paintedTree=null;
  function showOwnership(result,boxes=result.boxes){
+  paintedTree=result;
   const existing=new Map([...ownershipLines.children].map(el=>[el.dataset.storyOwner,el]));
-  for(const {id,source,joint,trunkX,minY,maxY,targets} of branches(result,boxes)){
+  for(const {id,source,joint,trunkX,minY,maxY,targets} of branches(result,boxes,gesture?.ids)){
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
@@ -86,6 +88,34 @@
    for(const target of targets)ownershipPath(group,'story-branch','M '+trunkX+' '+target.y+' H '+target.x,target.id);
   }
   for(const group of existing.values())group.remove();
+ }
+
+ function showLineFocus(tree){
+  const focused=new Set(selected);
+  if(edgeId){
+   const edge=board.edges.find(item=>item.id===edgeId);
+   if(edge){focused.add(edge.from);focused.add(edge.to)}
+  }
+  for(const id of selected){
+   if(isPart(tree.byId.get(id)))for(const child of descendants(tree,id))focused.add(child);
+  }
+  ownershipLines.classList.toggle('story-line-focus',focused.size>0);
+  for(const group of ownershipLines.children){
+   const owner=group.dataset.storyOwner,whole=focused.has(owner);
+   let related=whole;
+   for(const branch of group.querySelectorAll('[data-story-card]')){
+    const active=whole||focused.has(branch.dataset.storyCard);
+    branch.classList.toggle('story-branch-muted',focused.size>0&&!active);
+    if(active)related=true;
+   }
+   group.classList.toggle('story-line-related',related);
+  }
+  const manual=$('edgePaths'),matches=new Set();
+  manual.classList.toggle('story-line-focus',focused.size>0);
+  for(const edge of board.edges){
+   if(edgeId?edge.id===edgeId:focused.has(edge.from)||focused.has(edge.to))matches.add(edge.id);
+  }
+  for(const line of manual.children)if(line.dataset.edge)line.classList.toggle('story-line-related',matches.has(line.dataset.edge));
  }
 
  function storyCardAppearance(result){
@@ -174,11 +204,12 @@
  const scheduleFit=()=>{if(!pendingFit)pendingFit=requestAnimationFrame(fitCards)};
  const beforeDraw=drawNodes;
  drawNodes=function(){
-  if(!anyStory()){if(ownershipLines.firstChild)ownershipLines.replaceChildren();return beforeDraw()}
+  if(!anyStory()){paintedTree=null;$('edgePaths').classList.remove('story-line-focus');if(ownershipLines.firstChild)ownershipLines.replaceChildren();return beforeDraw()}
   const result=gesture?.type==='story'?(gesture.preview||gesture.base):reflow();
   beforeDraw();
   storyCardAppearance(result);
   if(projection)paintProjection(projection,gesture?.ids);else showOwnership(result);
+  showLineFocus(gesture?.base||result);
   if(board.nodes.some(auto))scheduleFit();
  };
  document.addEventListener('input',event=>{if(event.target.closest('.story-auto,.node[data-story-role]'))scheduleFit()});
@@ -191,6 +222,11 @@
  const boundsBeforeStory=connectorBounds;
  connectorBounds=function(n){return projection?.get(n.id)||boundsBeforeStory(n)};
  const originalAnchor=anchor;
+ const drawManualEdges=drawEdges;
+ drawEdges=function(...args){
+  drawManualEdges(...args);
+  if(board&&paintedTree)showLineFocus(gesture?.type==='story'?gesture.base:paintedTree);
+ };
  anchor=function(n,side){
   return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n)):originalAnchor(n,side);
  };

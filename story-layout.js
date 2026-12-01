@@ -108,7 +108,7 @@
  // below its bottom. The branches are free to adapt beyond that junction.
  const outletInset=18,outletDrop=16;
  function outlet(box){return {x:box.x+outletInset,y:box.y+box.h+outletDrop}}
- function branches(tree,boxes){
+ function branches(tree,boxes,moving){
   const groups=[];
   for(const id of tree.numbers.keys()){
    const children=tree.children.get(id)||[];
@@ -117,8 +117,11 @@
    if(!part)continue;
    const joint=outlet(part),source={x:joint.x,y:part.y+part.h};
    if(!cards.length){groups.push({id,source,joint,targets:[]});continue}
-   const lane=tree.boxes.get(cards[0].id),settledPart=tree.boxes.get(id);
-   const trunkX=lane.x+part.x-settledPart.x-13;
+   // Follow the card column that is actually on screen. A card being pulled
+   // out on its own must not pull the rail away from its stationary siblings.
+   const fixed=cards.find(card=>!moving?.has(card.id));
+   const lane=fixed?.box||(moving?.has(id)?cards[0].box:tree.boxes.get(cards[0].id));
+   const trunkX=lane.x-13;
    const targets=cards.map(({id,box})=>({id,x:box.x,y:box.y+Math.min(25,box.h/2)}));
    const minY=Math.min(joint.y,...targets.map(target=>target.y));
    const maxY=Math.max(joint.y,...targets.map(target=>target.y));
