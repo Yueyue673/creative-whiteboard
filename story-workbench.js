@@ -485,23 +485,45 @@
   }else Promise.resolve(importFiles(files,point)).catch(libraryImportError);
  },true);
 
- function partPlacement(id,location){
-  const tree=currentLayout(),anchor=tree.byId.get(id);
+ function partRow(id){
+  const anchor=board.nodes.find(node=>node.id===id);
   if(!isPart(anchor))return null;
-  if(location==='inside'&&tree.numbers.get(id).split('.').length>=maximumDepth)return null;
-  const parentId=location==='inside'?id:tree.parents.get(id)||null;
+  const tree=currentLayout();
+  const parentId=tree.parents.get(id)||null;
   const peers=(parentId?tree.children.get(parentId)||[]:tree.roots).filter(isPart);
-  const index=location==='inside'?peers.length:peers.indexOf(anchor)+(location==='after'?1:0);
-  return {parentId,index,peers,anchor};
+  return {tree,anchor,parentId,peers,index:peers.indexOf(anchor)};
  }
- function revealNewPart(node,anchor){
+ function partPlacement(id,location){
+  const row=partRow(id);
+  if(!row)return null;
+  const {tree,anchor,parentId,index,peers}=row;
+  if(location!=='inside')return {parentId,index:index+(location==='after'?1:0),peers,anchor};
+  if(tree.numbers.get(id).split('.').length>=maximumDepth)return null;
+  const children=(tree.children.get(id)||[]).filter(isPart);
+  return {parentId:id,index:children.length,peers:children,anchor};
+ }
+ function movePartBy(id,offset){
+  if(!enabled())return;
+  cancelCanvasGesture();
+  const row=partRow(id),neighbor=row?.peers[row.index+offset];
+  if(!neighbor)return;
+  const {tree,anchor,parentId,index}=row;
+  undoPoint();
+  if(!board.storyOrigin)board.storyOrigin=origin();
+  sequence(tree,anchor,parentId,index+offset).forEach((part,i)=>{part.storyOrder=i});
+  selectNode(id);
+  revealPart(anchor,neighbor);
+  change();
+  canvas.focus({preventScroll:true});
+ }
+ function revealPart(node,anchor){
   const {x,y,z}=view(),rect=canvas.getBoundingClientRect();
   const margin=Math.min(16,rect.width/8,rect.height/8);
   const heading=n=>({left:x+n.x*z,right:x+(n.x+n.w)*z,top:y+n.y*z,
    bottom:y+(n.y+Math.min(n.h,whiteboardStoryLayout.heading))*z});
   const added=heading(node),reference=anchor?heading(anchor):added;
   // Preserve both titles where they fit, and prioritize the beginning of
-  // the new title when the pane is narrower than the pair.
+  // the moved or added title when the pane is narrower than the pair.
   function shift(start,end,otherStart,otherEnd,low,high){
    const pairStart=Math.min(start,otherStart),pairEnd=Math.max(end,otherEnd);
    if(pairEnd-pairStart<=high-low){start=pairStart;end=pairEnd}
@@ -562,7 +584,7 @@
    }
    board.nodes.push(node);
    selectNode(node.id);
-   if(kind==='part')revealNewPart(node,destination?.anchor);
+   if(kind==='part')revealPart(node,destination?.anchor);
    else{
     const r=canvas.getBoundingClientRect(),vx=node.x*view().z+view().x,vy=node.y*view().z+view().y;
     if(vx<0||vy<0||vx+node.w*view().z>r.width||vy+node.h*view().z>r.height)focusNode(node);
@@ -594,10 +616,17 @@
   return button;
  }
  function partActions(id){
-  if(!enabled()||!isPart(board.nodes.find(node=>node.id===id)))return [];
+  if(!enabled())return [];
+  const row=partRow(id);
+  if(!row)return [];
+  const owner=board,run=action=>()=>{if(board===owner)action()};
+  const moves=[];
+  if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
+  if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   const choices=[['before','在前面新建 Part'],['after','在后面新建 Part'],['inside','在里面新建子 Part']];
-  return choices.filter(([location])=>location!=='inside'||partPlacement(id,location))
-   .map(([location,label])=>[label,()=>createFrame('part',{id,location})]);
+  const inserts=choices.filter(([location])=>location!=='inside'||row.tree.numbers.get(id).split('.').length<maximumDepth)
+   .map(([location,label])=>[label,run(()=>createFrame('part',{id,location}))]);
+  return [...moves,...inserts];
  }
  window.whiteboardStory.partActions=partActions;
  const placementMenu=document.createElement('div');

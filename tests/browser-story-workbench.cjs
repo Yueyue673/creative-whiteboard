@@ -166,6 +166,22 @@ async function run(){
   await node('story-door').locator('h3').click({button:'right'});
   await frame.getByRole('menuitem',{name:'在里面新建子 Part',exact:true}).click();
   await relativePart('inside','听见响动');
+  await node('story-light').locator('h3').click({button:'right'});
+  await frame.getByRole('menuitem',{name:'后移一位',exact:true}).click();
+  await parent('story-light','story-middle');
+  assert.equal(get(await state(),'story-light').storyOrder,1);
+  await parent('story-wide','story-light');
+  assert.deepEqual((await state()).edges,initial.edges);
+  await frame.locator('.story-tools summary').click();
+  const reordered=frame.getByRole('group',{name:'光落下来',exact:true});
+  await reordered.waitFor({state:'visible'});
+  assert.equal(await reordered.getByRole('button',{name:'后移一位',exact:true}).count(),0);
+  await reordered.getByRole('button',{name:'前移一位',exact:true}).press('Enter');
+  assert.deepEqual((await state()).nodes,initial.nodes);
+  await page.keyboard.press('Control+z');
+  assert.equal(get(await state(),'story-light').storyOrder,1);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await state()).nodes,initial.nodes);
   await frame.locator('#fit').click();
   const pathBefore=await link(),doorBefore=await box('story-open'),outside=await point('story-open',.1,15),other=await box('story-spare');
   await start('story-light');
@@ -534,6 +550,16 @@ async function run(){
     assert.deepEqual(restored.nodes,before.nodes);
     assert.deepEqual(restored.view,before.view);
     assert.deepEqual(await titleRect('scene-b'),reference);
+    await peerFrame.locator('[data-id=scene-b] h3').click({button:'right'});
+    await peerFrame.getByRole('menuitem',{name:'前移一位',exact:true}).click();
+    assert.deepEqual(await readSiblings(),['scene-b','scene-a','scene-c']);
+    assert(await peerFrame.evaluate(()=>persist()));
+    const saved=await(await fetch(url+'/api/boards/'+id)).json();
+    assert.equal(saved.nodes.find(n=>n.id==='scene-b').storyParent,'sequence-root');
+    assert.equal(saved.nodes.find(n=>n.id==='scene-b').storyOrder,0);
+    assert.deepEqual(saved.edges,edges);
+    await peerPage.keyboard.press('Control+z');
+    assert.deepEqual((await snapshot()).nodes,before.nodes);
     if(split)assert(await peerPage.locator('.right-empty').isVisible());
    }
    if(!narrow){
