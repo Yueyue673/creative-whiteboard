@@ -347,17 +347,24 @@ async function run(){
 
   const skeleton=()=>frame.evaluate(()=>{
    const owner=document.querySelector('[data-story-owner=story-open]'),part=document.querySelector('[data-id=story-open]');
-   const path=owner.querySelector('.story-stem').getAttribute('d'),hub=owner.querySelector('.story-hub');
-   const [x,y]=path.match(/-?[\d.]+/g).map(Number);
-   assertGeometry(x,y,hub,part);
-   function assertGeometry(x,y,hub,part){
-    const left=parseFloat(part.style.left),bottom=parseFloat(part.style.top)+parseFloat(part.style.height);
-    if(Math.abs(x-left-18)>.01||Math.abs(y-bottom)>.01||+hub.getAttribute('cx')!==x||Math.abs(+hub.getAttribute('cy')-bottom-16)>.01)throw Error('The outlet moved away from the Part bottom');
-   }
-   return {path,hub:[+hub.getAttribute('cx'),+hub.getAttribute('cy')],branches:[...owner.querySelectorAll('[data-story-card]')].map(el=>el.dataset.storyCard)};
+   const stem=owner.querySelector('.story-stem'),hub=owner.querySelector('.story-hub');
+   const box=part.getBoundingClientRect(),matrix=stem.getScreenCTM(),start=stem.getPointAtLength(0);
+   const visible=start.matrixTransform(matrix);
+   if(Math.abs(visible.x-(box.left+box.width/2))>.75||Math.abs(visible.y-box.bottom)>.75)
+    throw Error('The stem does not start at the visible bottom center of the Part');
+   const x=+hub.getAttribute('cx'),y=+hub.getAttribute('cy');
+   if(Math.abs(x-start.x)>.01||Math.abs(y-start.y-16)>.01)
+    throw Error('The junction must stay directly below its own Part');
+   const branches=[...owner.querySelectorAll('[data-story-card]')].map(el=>el.dataset.storyCard);
+   const insideSpan=branches.every(id=>{
+    const card=document.querySelector('#nodes>[data-id="'+CSS.escape(id)+'"]').getBoundingClientRect();
+    return card.left>=box.left-.75&&card.right<=box.right+.75;
+   });
+   return {width:parseFloat(part.style.width),hub:[x,y],branches,insideSpan};
   });
   const first=await skeleton();
   assert.deepEqual(first.branches,['story-quiet']);
+  assert(first.insideSpan,'the one-character card starts inside its own Part span');
   for(const id of ['story-long','story-wide','story-tall']){
    await frame.locator('#fit').click();
    const owner=await point('story-open');
@@ -366,22 +373,34 @@ async function run(){
    await page.mouse.up();
    await parent(id,'story-open');
    const structure=await skeleton();
-   assert.equal(structure.path,first.path);
-   assert.deepEqual(structure.hub,first.hub);
+   assert(structure.insideSpan,'every owned card stays inside the horizontal span after adding '+id);
    assert(structure.branches.includes(id));
   }
-  assert.equal((await skeleton()).branches.length,4);
+  const filled=await skeleton();
+  assert.equal(filled.branches.length,4);
+  assert(filled.width>first.width,'the four-card Part is wider than the same Part with a single compact card');
+  const cardOrder=async()=>(await state()).nodes.filter(n=>n.storyParent==='story-open')
+   .sort((a,b)=>a.storyOrder-b.storyOrder).map(n=>n.id);
+  const priorOrder=await cardOrder(),lastCard=priorOrder.at(-1);
+  const sameRail=async()=>{
+   const current=await skeleton();
+   assert.equal(current.hub[1],filled.hub[1]);
+   assert(Math.abs((current.hub[0]-filled.hub[0])-(current.width-filled.width)/2)<.01,
+    'a new arrangement may change its width, while keeping the baseline, leading edge and centered outlet');
+  };
   await frame.locator('#fit').click();
-  const cardAtTop=await point('story-tall',.4,8);
-  await start('story-quiet');await move(cardAtTop);
+  const leadingCard=await point(priorOrder[0],.25,4);
+  await start(lastCard);await move(leadingCard);
   assert.match(await preview.textContent(),/在 开场 内调整顺序/);
-  assert.deepEqual((await skeleton()).hub,first.hub);
+  await sameRail();
   await page.mouse.up();
-  await parent('story-quiet','story-open');
-  assert.equal((await state()).nodes.find(n=>n.id==='story-quiet').storyOrder,0);
-  assert.deepEqual((await skeleton()).hub,first.hub);
-  const cards=(await state()).nodes.filter(n=>n.storyParent==='story-open').sort((a,b)=>a.y-b.y);
-  assert(cards.slice(1).every((n,i)=>n.y>cards[i].y+cards[i].h));
+  await parent(lastCard,'story-open');
+  assert.deepEqual(await cardOrder(),[lastCard,...priorOrder.slice(0,-1)]);
+  await sameRail();
+  const cards=(await state()).nodes.filter(n=>n.storyParent==='story-open');
+  for(const [i,card] of cards.entries())for(const other of cards.slice(i+1))
+   assert(card.x+card.w<other.x||other.x+other.w<card.x||card.y+card.h<other.y||other.y+other.h<card.y,
+    'owned cards have space between them after a reorder');
   await frame.locator('#fit').click();
   const atRight=await point('story-end',.98),beforeRootDrag=await skeleton();
   await start('story-open');await move(atRight);
@@ -490,7 +509,7 @@ async function run(){
     tripleCard('从开门开始','scene-a',80),tripleCard('窗边素材','scene-c',174)
    ];
    const edges=[{id:'cut-between-siblings',from:'从开门开始',to:'窗边素材',label:'前后照应'}];
-   const cameraX=split?width-203:narrow?width-252:140;
+   const cameraX=narrow?width/3:140;
    await fixture(id,{...empty,nodes:original,edges,storyOrigin:{x:0,y:0},view:{x:cameraX,y:150,z:narrow?.62:1}});
    const peerPage=await browser.newPage({viewport:{width:split?width*2:width,height:690},reducedMotion:'reduce'});
    const peerErrors=[];
@@ -506,7 +525,26 @@ async function run(){
    }
    const peerCanvas=await peerFrame.locator('#canvas').boundingBox();
    const titleRect=scene=>peerFrame.locator('[data-id="'+scene+'"]').boundingBox();
+   if(narrow){
+    // Pan the actual canvas until just the leading portion of C is in reach.
+    // Owned artwork can change column widths without changing this scenario.
+    const last=await titleRect('scene-c'),right=peerCanvas.x+peerCanvas.width;
+    const delta=right-Math.min(42,last.width*.24)-last.x;
+    if(Math.abs(delta)>3){
+     const x=delta<0?right-20:peerCanvas.x+20,y=peerCanvas.y+peerCanvas.height*.72;
+     assert(x+delta>peerCanvas.x&&x+delta<right,'the setup pan stays inside this pane');
+     await peerPage.mouse.move(x,y);
+     await peerPage.mouse.down({button:'right'});
+     await peerPage.mouse.move(x+delta,y,{steps:8});
+     await peerPage.mouse.up({button:'right'});
+    }
+   }
    const [a,b,c]=await Promise.all(['scene-a','scene-b','scene-c'].map(titleRect));
+   if(narrow){
+    const right=peerCanvas.x+peerCanvas.width;
+    assert(a.x+a.width*.28>peerCanvas.x&&b.x+b.width<right&&c.x+4<right&&c.x+c.width/2>right,
+     'A and B are reachable and part of C, but not its center, is visibly inside this pane');
+   }
    const feedback=peerFrame.locator('.story-drop-status');
    const cue=peerFrame.locator('.story-nest-slot:visible');
    const edgePath=peerFrame.locator('[data-edge=cut-between-siblings] .connector-line');

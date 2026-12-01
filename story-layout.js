@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const gap=16, inset=12, heading=42, gutter=26, maximumDepth=12;
+ const gap=16, inset=12, heading=42, maximumDepth=12;
  const role=node=>node?.type==='frame'&&['part','folder'].includes(node.storyRole)?node.storyRole:null;
  const canOwn=(parent,node)=>role(parent)==='part'?(role(node)==='part'||node.type!=='frame'):
   role(parent)==='folder'&&node.type!=='frame';
@@ -35,41 +35,63 @@
  }
 
  function layout(nodes,origin,titleWidth){
-  const tree=ownership(nodes),boxes=new Map(),numbers=new Map();
-  const maxWidth=(items,minimum=0)=>items.reduce((width,item)=>Math.max(width,item.w),minimum);
-  const sumWidth=items=>items.reduce((width,item)=>width+item.w,Math.max(0,items.length-1)*gap);
+  const tree=ownership(nodes),boxes=new Map(),numbers=new Map(),columnsByOwner=new Map();
+  const maxWidth=items=>items.reduce((w,item)=>Math.max(w,item.w),0);
+  const sumWidth=items=>items.reduce((w,item)=>w+item.w,Math.max(0,items.length-1)*gap);
 
   function part(node,nested=false){
    const children=tree.children.get(node.id)||[];
    const cards=children.filter(child=>!role(child));
    const parts=children.filter(child=>role(child)).map(child=>part(child,true));
    const hasText=Boolean(node.body?.trim()),header=heading+(hasText?48:0);
-   // The rail measures the edited headings and their nested Parts. Media
-   // lives below it and must never change a sibling's playback position.
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?140:180,sumWidth(parts)+3*inset);
-   const h=header+(parts.length?inset+parts.reduce((max,child)=>Math.max(max,child.h),0):0);
-   return {node,parts,cards,w,h,header};
-  }
+   // A small fan opens under the socket. Large banks wrap into columns
+   // with a clear channel for the second and subsequent cards.
+   const count=Math.min(cards.length,Math.max(3,Math.ceil(Math.sqrt(cards.length))));
+   const columns=Array.from({length:count},()=>[]);
+   cards.forEach((card,i)=>columns[i%count].push(card));
+   const widths=columns.map(list=>maxWidth(list)+(list.length>1?12:0));
+   const bank=widths.reduce((total,w)=>total+w,Math.max(0,count-1)*gap);
+   columnsByOwner.set(node.id,columns);
 
-  function stack(cards,x,y,obstacles=[]){
-   for(const card of cards){
-    for(const other of obstacles){
-     if(x<other.x+other.w+gap&&x+card.w+gap>other.x&&y<other.y+other.h+gap&&y+card.h+gap>other.y)
-      y=other.y+other.h+gap;
+   // Keep the parent's cards between its children's banks, preserving
+   // playback order. Cap any balancing space for an asymmetric deep tree.
+   const total=sumWidth(parts);
+   let split=0,left=0,right=total;
+   if(parts.length&&bank){
+    let consumed=0,smallest=Infinity;
+    for(let i=0;i<=parts.length;i++){
+     const other=total-consumed-(i&&i<parts.length?gap:0);
+     if(Math.abs(consumed-other)<smallest){
+      smallest=Math.abs(consumed-other);split=i;left=consumed;right=other;
+     }
+     if(i<parts.length)consumed+=parts[i].w+(i?gap:0);
     }
-    boxes.set(card.id,rect(x,y,card.w,card.h));
-    y+=card.h+gap;
    }
-   return y;
+   const before=left+(left&&bank?gap:0),after=right+(right&&bank?gap:0);
+   const balance=bank&&parts.length?Math.min(60,Math.abs(before-after)):0;
+   const content=before+bank+after+balance;
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?112:156,content+2*inset+(parts.length&&!bank?12:0));
+   const h=header+(parts.length?inset+Math.max(...parts.map(child=>child.h)):0);
+   return {node,parts,columns,widths,bank,split,before,after,balance,content,w,h,header};
   }
 
-  const roots=tree.roots.map(node=>part(node)),lanes=[];
+  function placeCard(card,x,y,obstacles){
+   for(const other of obstacles){
+    if(x<other.x+other.w+gap&&x+card.w+gap>other.x&&y<other.y+other.h+gap&&y+card.h+gap>other.y)
+     y=other.y+other.h+gap;
+   }
+   boxes.set(card.id,rect(x,y,card.w,card.h));
+   return y+card.h+gap;
+  }
+  const roots=tree.roots.map(node=>part(node)),banks=[];
   function placePart(entry,x,y,number){
    boxes.set(entry.node.id,rect(x,y,entry.w,entry.h));
    numbers.set(entry.node.id,number);
-   if(entry.cards.length)lanes.push({cards:entry.cards,x:x+inset+gutter});
-   let childX=x+2*inset;
+   let childX=entry.bank?x+(entry.w-entry.content)/2:x+inset;
+   const bankX=childX+entry.before+(entry.before<entry.after?entry.balance:0);
+   if(entry.bank)banks.push({entry,left:bankX});
    entry.parts.forEach((child,i)=>{
+    if(entry.bank&&i===entry.split)childX=bankX+entry.bank+gap+(entry.before>entry.after?entry.balance:0);
     placePart(child,childX,y+entry.header,number+'.'+(i+1));
     childX+=child.w+gap;
    });
@@ -79,25 +101,26 @@
    placePart(root,x,origin.y,String(i+1));
    x+=root.w+gap;
   });
-
   for(const folder of tree.folders){
    const cards=tree.children.get(folder.id)||[];
-   const bottom=stack(cards,folder.x+inset,folder.y+heading);
+   let y=folder.y+heading;
+   for(const card of cards)y=placeCard(card,folder.x+inset,y,[]);
    boxes.set(folder.id,rect(folder.x,folder.y,Math.max(158,titleWidth(folder)+2*inset,maxWidth(cards)+2*inset),
-    cards.length?bottom-folder.y-gap+inset:88));
+    cards.length?y-folder.y-gap+inset:88));
   }
-  // Leave a clear routing band between the two rows. Pack only the owned
-  // columns; a loose note or inspiration folder retains its canvas position.
   const railBottom=roots.reduce((bottom,root)=>Math.max(bottom,origin.y+root.h),origin.y);
   const obstacles=nodes.filter(node=>role(node)!=='part'&&!tree.parents.has(node.id))
    .map(node=>boxes.get(node.id)||node).sort((a,b)=>a.y-b.y);
-  let nextX=-Infinity;
-  for(const lane of lanes){
-   const left=Math.max(lane.x,nextX);
-   stack(lane.cards,left,railBottom+78,obstacles);
-   nextX=left+maxWidth(lane.cards)+gutter+gap;
+  for(const {entry,left} of banks){
+   let columnX=left;
+   for(const [i,column] of entry.columns.entries()){
+    const channel=column.length>1?12:0,width=entry.widths[i]-channel;
+    let y=railBottom+72;
+    for(const card of column)y=placeCard(card,columnX+channel+(width-card.w)/2,y,obstacles);
+    columnX+=entry.widths[i]+gap;
+   }
   }
-  return {...tree,boxes,numbers,railBottom};
+  return {...tree,boxes,numbers,columnsByOwner,railBottom};
  }
 
  function descendants(tree,id){
@@ -120,42 +143,37 @@
   return siblings;
  }
 
- // The stem is local to the Part: 18 px from its left edge and 16 px
- // below its bottom. The branches are free to adapt beyond that junction.
- const outletInset=18,outletDrop=16;
- function outlet(box){return {x:box.x+outletInset,y:box.y+box.h+outletDrop}}
+ const outletDrop=16;
+ function outlet(box){return {x:box.x+box.w/2,y:box.y+box.h+outletDrop}}
+ function fanPath(joint,x,y){
+  if(Math.abs(x-joint.x)<.01)return 'M '+joint.x+' '+joint.y+' V '+y;
+  const bend=(y-joint.y)*.46;
+  return 'M '+joint.x+' '+joint.y+' C '+joint.x+' '+(joint.y+bend)+' '+x+' '+(y-bend)+' '+x+' '+y;
+ }
  function branches(tree,boxes,moving){
   const groups=[];
-  const routes=[];
   for(const id of tree.numbers.keys()){
-   const children=tree.children.get(id)||[];
-   const part=boxes.get(id),cards=children.filter(child=>child.type!=='frame')
-    .map(child=>({id:child.id,box:boxes.get(child.id)})).filter(card=>card.box);
+   const part=boxes.get(id);
    if(!part)continue;
-   const joint=outlet(part),source={x:joint.x,y:part.y+part.h};
-   if(!cards.length){groups.push({id,source,joint,targets:[]});continue}
-   // Follow the card column that is actually on screen. A card being pulled
-   // out on its own must not pull the rail away from its stationary siblings.
-   const fixed=cards.find(card=>!moving?.has(card.id));
-   const lane=fixed?.box||(moving?.has(id)?cards[0].box:tree.boxes.get(cards[0].id));
-   const trunkX=lane.x-13;
-   const targets=cards.map(({id,box})=>({id,x:box.x,y:box.y+Math.min(25,box.h/2)}));
-   // A long lateral run belongs in the open band below the rail.
-   // Overlapping runs use separate tracks; nearby cards take the short way.
-   let turnY=joint.y;
-   if(Math.abs(joint.x-trunkX)>20){
-    const left=Math.min(joint.x,trunkX),right=Math.max(joint.x,trunkX);
-    let track=0;
-    while(routes[track]?.some(span=>span.right+6>left&&span.left-6<right))track++;
-    (routes[track]??=[]).push({left,right});
-    turnY=Math.max(joint.y,tree.railBottom+24)+track*7;
+   const joint=outlet(part),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
+   for(const column of tree.columnsByOwner.get(id)||[]){
+    const cards=column.map(node=>({id:node.id,box:boxes.get(node.id)})).filter(card=>card.box);
+    if(!cards.length)continue;
+    if(cards.length===1){
+     const {id,box}=cards[0];
+     targets.push({id,path:fanPath(joint,box.x+box.w/2,box.y)});
+     continue;
+    }
+    const settled=cards.filter(card=>moving?.has(id)||!moving?.has(card.id));
+    const rail=Math.min(...(settled.length?settled:cards).map(card=>card.box.x))-10;
+    const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(card=>card.box.y+Math.min(22,card.box.h/2));
+    rails.push(fanPath(joint,rail,top-8)+' V '+Math.max(...ends));
+    cards.forEach((card,i)=>targets.push({id:card.id,path:'M '+rail+' '+ends[i]+' H '+card.box.x}));
    }
-   const minY=Math.min(turnY,...targets.map(target=>target.y));
-   const maxY=Math.max(turnY,...targets.map(target=>target.y));
-   groups.push({id,source,joint,trunkX,turnY,minY,maxY,targets});
+   groups.push({id,source,joint,rails,targets});
   }
   return groups;
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletInset,outletDrop,heading,maximumDepth};
+ window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletDrop,heading,maximumDepth};
 })();

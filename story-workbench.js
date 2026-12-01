@@ -5,7 +5,6 @@
  const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
- host.style.setProperty('--story-outlet-inset',whiteboardStoryLayout.outletInset+'px');
  host.style.setProperty('--story-outlet-drop',whiteboardStoryLayout.outletDrop+'px');
  const svgNS='http://www.w3.org/2000/svg';
  const ownershipLines=document.createElementNS(svgNS,'svg');
@@ -31,6 +30,10 @@
  dropStatus.hidden=true;
  dropStatus.setAttribute('role','status');
  canvas.append(dropStatus);
+ const outletHint=document.createElement('div');
+ outletHint.className='story-outlet-hint';outletHint.hidden=true;
+ outletHint.textContent='松开添加所属卡';
+ canvas.append(outletHint);
 
  const enabled=()=>board&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
  const isPart=node=>role(node)==='part';
@@ -72,12 +75,12 @@
  function showOwnership(result,boxes=result.boxes){
   paintedTree=result;
   const existing=new Map([...ownershipLines.children].map(el=>[el.dataset.storyOwner,el]));
-  for(const {id,source,joint,trunkX,turnY,minY,maxY,targets} of branches(result,boxes,gesture?.ids)){
+  for(const {id,source,joint,rails,targets} of branches(result,boxes,gesture?.ids)){
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
-   if(targets.length)ownershipPath(group,'story-trunk','M '+joint.x+' '+joint.y+' V '+turnY+' H '+trunkX+' M '+trunkX+' '+minY+' V '+maxY);
+   if(rails.length)ownershipPath(group,'story-trunk',rails.join(' '));
    else group.querySelector('.story-trunk')?.remove();
    let hub=group.querySelector('.story-hub');
    if(!hub){hub=svg('circle');hub.classList.add('story-hub');hub.setAttribute('r','3.25');group.append(hub)}
@@ -85,19 +88,23 @@
    hub.setAttribute('cy',joint.y);
    const live=new Set(targets.map(target=>target.id));
    for(const path of group.querySelectorAll('[data-story-card]'))if(!live.has(path.dataset.storyCard))path.remove();
-   for(const target of targets)ownershipPath(group,'story-branch','M '+trunkX+' '+target.y+' H '+target.x,target.id);
+   for(const target of targets)ownershipPath(group,'story-branch',target.path,target.id);
   }
   for(const group of existing.values())group.remove();
  }
 
- let lastFocus=null;
+ let lastFocus=null,hoverCard=null;
  function showLineFocus(tree){
   const manual=$('edgePaths');
+  const hover=!gesture&&!selected.size&&!edgeId&&tree.parents.has(hoverCard)?hoverCard:null;
   if(lastFocus?.tree===tree&&lastFocus.edges===board.edges&&lastFocus.count===manual.childElementCount&&
-    lastFocus.first===manual.firstElementChild&&lastFocus.edgeId===edgeId&&lastFocus.selection.size===selected.size&&
+    lastFocus.first===manual.firstElementChild&&lastFocus.edgeId===edgeId&&lastFocus.hover===hover&&lastFocus.selection.size===selected.size&&
     [...selected].every(id=>lastFocus.selection.has(id)))return;
-  lastFocus={tree,edges:board.edges,count:manual.childElementCount,first:manual.firstElementChild,edgeId,selection:new Set(selected)};
+  lastFocus={tree,edges:board.edges,count:manual.childElementCount,first:manual.firstElementChild,edgeId,hover,selection:new Set(selected)};
   const focused=new Set(selected);
+  if(hover)focused.add(hover);
+  const owners=new Set([...focused].filter(id=>!role(tree.byId.get(id))).map(id=>tree.parents.get(id)).filter(Boolean));
+  for(const el of host.children)el.classList.toggle('story-inspected-owner',owners.has(el.dataset.id));
   if(edgeId){
    const edge=board.edges.find(item=>item.id===edgeId);
    if(edge){focused.add(edge.from);focused.add(edge.to)}
@@ -123,6 +130,16 @@
   }
   for(const line of manual.children)if(line.dataset.edge)line.classList.toggle('story-line-related',matches.has(line.dataset.edge));
  }
+ function inspectCard(event){
+  const card=event.type==='pointerout'?event.relatedTarget:event.target;
+  const el=card?.closest?.('#nodes>.node:not(.frame)');
+  const id=el?.dataset.id||null;
+  if(id===hoverCard)return;
+  hoverCard=id;
+  if(board&&paintedTree&&!gesture&&!selected.size&&!edgeId)showLineFocus(paintedTree);
+ }
+ host.addEventListener('pointerover',inspectCard);
+ host.addEventListener('pointerout',inspectCard);
 
  function storyCardAppearance(result){
   for(const el of host.children){
@@ -147,7 +164,7 @@
      if(excerpt.textContent!==node.body)excerpt.textContent=node.body;
     }else excerpt?.remove();
     const socket=el.querySelector(':scope > .port.bottom');
-    if(socket)socket.title='从此处拖出连线';
+   if(socket)socket.title='拖到空处添加卡，或拖到已有卡连线';
     if(title)title.dataset.storyNumber=index;
     if(enabled()&&!el.querySelector('.part-edit')){
      const edit=document.createElement('button');edit.type='button';edit.className='part-edit inline-ui';
@@ -273,6 +290,7 @@
  }
  function clearDrop(){
   dropStatus.hidden=marker.hidden=insertionGuide.hidden=nestSlot.hidden=true;
+  nestSlot.classList.remove('is-active');
   for(const el of host.children)el.classList.remove('story-drop-target','story-nest-available','story-dragged');
  }
  function showInsertionGuide(box){
@@ -295,16 +313,20 @@
    if(!isPart(g.base.byId.get(id)))continue;
    const boxes=children.filter(child=>child.type!=='frame').map(child=>g.base.boxes.get(child.id));
    if(!boxes.length)continue;
-   const first=boxes[0],last=boxes.at(-1),extra=g.drop?.parentId===id?5:0;
-   const right=boxes.reduce((edge,box)=>Math.max(edge,box.x+box.w),first.x);
+   const extra=g.drop?.parentId===id?5:0;
    if(g.base.parents.get(g.node.id)===id){
-    const area={x:first.x-16,y:first.y-14,w:right-first.x+28,h:last.y+last.h-first.y+28};
-    if(contains(area,point,extra))return id;
+    if(boxes.some(box=>contains(box,point,14+extra)))return id;
    }else if(boxes.some(box=>contains(box,point,-Math.min(6,box.w/4,box.h/4))))return id;
   }
   return null;
  }
 
+ function approachingPocket(offer,point,z){
+  const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
+  const progress=dy/travel;
+  const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
+  return Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z;
+ }
  function partDrop(g,point){
   const {base}=g,offer=g.offer;
   const {z}=view(),slop=Math.min(10,4/z);
@@ -318,17 +340,25 @@
   g.facePocket=null;
   const hit=boxes=>[...boxes].filter(([id,box])=>!g.ids.has(id)&&isPart(base.byId.get(id))&&contains(box,point))
    .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0];
-  const visible=hit(g.preview?.boxes||base.boxes);
+  const visible=hit(projection||base.boxes);
+  const approaching=offer&&g.drop?.intent==='order'&&approachingPocket(offer,point,z);
+  if(approaching&&visible?.[0]!==offer.id)return g.drop;
   if(visible&&z>=.7&&admissible(g,base.byId.get(visible[0]))){
    const [id,box]=visible,hasParts=base.children.get(id)?.some(isPart);
    const lower=box.y+Math.min(box.h,whiteboardStoryLayout.heading)*.68;
    if(!hasParts&&point.y<lower){
     if(g.aimFace?.id!==id)g.aimFace={id,x:point.x,y:point.y};
-    else if(Math.abs(point.y-g.aimFace.y)*z<6)g.aimFace.x=point.x;
+    else{
+     g.aimFace.y=Math.min(g.aimFace.y,point.y);
+     if((point.y-g.aimFace.y)*z<6)g.aimFace.x=point.x;
+    }
    }
    const aim=g.aimFace?.id===id?g.aimFace:g.start;
    const vertical=Math.abs(point.y-aim.y),sideMargin=Math.min(22,box.w*.16);
-   const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+box.h-lower};
+   // Do not turn the growing preview of an empty Part into a growing hit
+   // zone. Its original lower lip and the explicit pocket stay distinct.
+   const faceHeight=Math.min(box.h,base.boxes.get(id).h);
+   const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+faceHeight-lower};
    if(!hasParts&&vertical*z>=10&&vertical>Math.abs(point.x-aim.x)*.6&&contains(pocket,point)){
     const drop={parentId:id,index:0,intent:'nest',targetId:id};
     g.facePocket={box:pocket,drop};
@@ -336,11 +366,23 @@
    }
   }
   if(offer&&g.drop?.intent==='order'){
+   // A peer moves away as the insertion gap opens. Travelling from the
+   // original heading to that same visible peer must not close the gap
+   // halfway there. Switch sides only after crossing its displayed middle.
+   const shown=g.preview?.boxes.get(offer.id),original=base.boxes.get(offer.id);
+   if(shown&&original&&Math.abs(shown.x-original.x)>slop&&
+      point.y>=shown.y&&point.y<shown.y+whiteboardStoryLayout.heading&&
+      point.x>=Math.min(shown.x,original.x)&&point.x<=Math.max(shown.x+shown.w,original.x+original.w)){
+    const peers=(g.drop.parentId?base.children.get(g.drop.parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
+    const at=peers.findIndex(peer=>peer.id===offer.id),mid=shown.x+shown.w/2;
+    if(at>=0&&((g.drop.index===at+1&&shown.x<original.x&&point.x>=mid-slop)||
+       (g.drop.index===at&&shown.x>original.x&&point.x<=mid+slop))){
+     if(Math.abs(point.y-offer.entry.y)*z<4)offer.entry.x=point.x;
+     return g.drop;
+    }
+   }
    // Protect a direct move to the named pocket across a shifted row.
-   const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
-   const progress=dy/travel;
-   const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
-   if(Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z)return g.drop;
+   if(approaching)return g.drop;
   }
   const target=hit(base.boxes)||visible;
   const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
@@ -377,9 +419,11 @@
    return point.x<midpoint+(previous<0?0:i<previous?-slop:slop);
   });
   const position=index<0?peers.length:index;
+  const lastBox=offer&&base.boxes.get(offer.id);
   const keepOffer=offer?.orderIndex===position&&firstChoice===parentId;
   const cueTarget=overHeading?targetId:keepOffer?offer.id:null;
-  const hovered=overHeading?peers.findIndex(peer=>peer.id===targetId):-1;
+  const nearLast=lastBox&&point.x>=lastBox.x&&point.x<=lastBox.x+lastBox.w;
+  const hovered=overHeading||nearLast?peers.findIndex(peer=>peer.id===cueTarget):-1;
   const afterHovered=hovered>=0&&position===hovered+1;
   const neighbor=afterHovered?peers[hovered]:peers[position]||peers.at(-1);
   const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
@@ -426,6 +470,7 @@
   if(!isPart(g.node)||!target||!box||!admissible(g,target)){
    g.offer=null;
    nestSlot.hidden=true;
+   nestSlot.classList.remove('is-active');
    return;
   }
   if(g.offer?.id!==id||g.drop.intent==='order'&&g.offer.orderIndex!==g.drop.index){
@@ -464,11 +509,27 @@
   candidates.sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h);
   const parentId=candidates[0]?.[0]||stackTarget(g,point);
   const peers=(base.children.get(parentId)||[]).filter(peer=>!g.ids.has(peer.id)&&!isPart(peer));
-  const index=peers.findIndex(peer=>{
+  if(!isPart(base.byId.get(parentId))||!(base.columnsByOwner.get(parentId)?.length>1)){
+   const index=peers.findIndex(peer=>{
+    const box=base.boxes.get(peer.id);
+    return point.y<box.y+box.h/2;
+   });
+   return {parentId,index:index<0?peers.length:index};
+  }
+  // Read a bank in row order. Its actual card faces, including gaps in
+  // a wrapped row, determine which side of the nearest item receives it.
+  let nearest=null,best=Infinity;
+  for(const [index,peer] of peers.entries()){
    const box=base.boxes.get(peer.id);
-   return point.y<box.y+box.h/2;
-  });
-  return {parentId,index:index<0?peers.length:index};
+   const dx=Math.max(box.x-point.x,0,point.x-box.x-box.w);
+   const dy=Math.max(box.y-point.y,0,point.y-box.y-box.h);
+   const dist=dx*dx+dy*dy;
+   if(dist<best){nearest={index,box};best=dist}
+  }
+  if(!nearest||candidates.length)return {parentId,index:peers.length};
+  const {index,box}=nearest,lip=Math.min(10/view().z,box.h/4);
+  const before=point.y<box.y+lip||(point.y<=box.y+box.h-lip&&point.x<box.x+box.w/2);
+  return {parentId,index:before?index:index+1};
  }
  function withPlacement(g,drop){
   const peers=sequence(g.base,g.node,drop.parentId,drop.index),ranks=new Map(peers.map((peer,i)=>[peer.id,i]));
@@ -477,6 +538,50 @@
    if(n.id!==g.node.id)return {...n,storyOrder:ranks.get(n.id)};
    return {...n,storyParent:drop.parentId,storyOrder:ranks.get(n.id)};
   });
+ }
+ const reduceMovement=matchMedia('(prefers-reduced-motion: reduce)');
+ function setPreview(g,preview){
+  const previous=projection||g.base.boxes;
+  cancelAnimationFrame(g.motion?.frame);
+  g.motion=null;
+  g.preview=preview;
+  projection=new Map(preview.boxes);
+  if(!isPart(g.node)||reduceMovement.matches)return;
+
+  const moving=[];
+  for(const el of host.children){
+   const id=el.dataset.id,from=previous.get(id),to=projection.get(id);
+   if(g.ids.has(id)||!from||!to)continue;
+   if(from.x!==to.x||from.y!==to.y||from.w!==to.w||from.h!==to.h)moving.push({id,el,from,to});
+  }
+  if(!moving.length)return;
+  // One geometry drives the paper, its joint and both kinds of line. The
+  // grabbed subtree stays under the pointer; only its displaced peers ease.
+  const motion=g.motion={start:performance.now()};
+  function advance(now){
+   const t=Math.min(1,(Math.max(0,now-motion.start)+5)/100);
+   const amount=1-(1-t)**3;
+   for(const row of moving){
+    const {from,to,id}=row;
+    const box=t===1?to:{
+     x:from.x+(to.x-from.x)*amount,y:from.y+(to.y-from.y)*amount,
+     w:from.w+(to.w-from.w)*amount,h:from.h+(to.h-from.h)*amount
+    };
+    projection.set(id,box);
+    if(!row.el?.isConnected)row.el=host.querySelector('[data-id="'+CSS.escape(id)+'"]');
+    if(row.el)setRect(row.el,box);
+   }
+   return t<1;
+  }
+  function tick(now){
+   if(gesture!==g||g.motion!==motion)return;
+   const pending=advance(now);
+   showOwnership(g.base,projection);
+   drawEdges();
+   if(pending)motion.frame=requestAnimationFrame(tick);else g.motion=null;
+  }
+  advance(motion.start);
+  motion.frame=requestAnimationFrame(tick);
  }
  function updateDrag(g,point){
   const dx=point.x-g.start.x,dy=point.y-g.start.y;
@@ -489,8 +594,7 @@
   g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
   const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index;
   if(placementChanged){
-   g.preview=g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base;
-   projection=new Map(g.preview.boxes);
+   setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base);
   }
   // Pointer motion within one slot only moves the dragged group. A new slot
   // is what changes the other Parts, their numbering and the insertion frame.
@@ -578,32 +682,43 @@
  const pointerMove=canvas.onpointermove;
  canvas.onpointermove=function(event){
   if(!gesture)highlightOutlet(event.target,nearestBottomOutlet(event.target,event.clientX,event.clientY));
+  if(gesture?.storySocketStart){
+   if(event.pointerId!==gesture.pointerId)return;
+   pointerMove.call(this,event);
+   const direct=outletDrop(event,gesture,gesture.current,gesture.snap)==='owned';
+   outletHint.hidden=!direct;
+   if(direct){
+    const rect=canvas.getBoundingClientRect();
+    outletHint.style.setProperty('--outlet-x',event.clientX-rect.left+'px');
+    outletHint.style.setProperty('--outlet-y',event.clientY-rect.top+'px');
+   }
+   return;
+  }
   if(gesture?.type!=='story')return pointerMove.call(this,event);
   if(event.pointerId===gesture.pointerId)updateDrag(gesture,worldPoint(event.clientX,event.clientY));
  };
  let lastPartTap=null;
  const finish=endGesture;
  endGesture=function(event,cancel=false){
-  if(!cancel&&gesture?.storySocketStart&&event?.type==='pointerup'){
-   const {storySocketStart:start,id}=gesture;
-   if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<5)return finish(event,true);
-   const point=worldPoint(event.clientX,event.clientY),surface=document.elementFromPoint(event.clientX,event.clientY);
-   if(enabled()&&surface?.closest('#canvas')===canvas&&!surface.closest('button,details,.inline-ui,.node')&&!connectorTarget(point,id)){
-    const owner=board;
-    finish(event,true);
-    fileMenu(event,[['在这里新建关联卡',()=>{
-     if(!enabled()||board!==owner||!isPart(board.nodes.find(n=>n.id===id)))return;
-     const noteId=uid();
-     newIdea({id:noteId,x:point.x,y:point.y});
-     board.edges.push({id:uid(),from:id,to:noteId,fromSide:'bottom',toSide:'top',portsExplicit:true,label:''});
-     drawEdges();change();
-    }]]);
-    return;
+  if(gesture?.storySocketStart){
+   if(event.pointerId!==undefined&&event.pointerId!==gesture.pointerId)return;
+   outletHint.hidden=true;
+   if(!cancel&&event.type==='pointerup'){
+    const {storySocketStart:start,id}=gesture;
+    if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<5)return finish(event,true);
+    const point=worldPoint(event.clientX,event.clientY),drop=outletDrop(event,gesture,point,connectorTarget(point,id));
+    if(drop){
+     finish(event,true);
+     if(drop==='owned')addOutletCard(board,point,id,true);
+     else offerOutletCard(event,point,id);
+     return;
+    }
    }
   }
   if(gesture?.type!=='story')return finish(event,cancel);
   const g=gesture;
   if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
+  cancelAnimationFrame(g.motion?.frame);
   gesture=null;
   projection=null;
   clearDrop();
@@ -644,9 +759,12 @@
   return candidates.some(role)?previousGroup(n,candidates.filter(f=>!role(f))):previousGroup(n,candidates);
  };
 
+ function nextOwnedOrder(ownerId){
+  return board.nodes.filter(n=>n.storyParent===ownerId).reduce((next,n)=>Math.max(next,(n.storyOrder||0)+1),0);
+ }
  function transferOwnership(nodes,ids,point){
   const owner=board.nodes.find(n=>n.id===point?._storyTarget&&role(n));
-  const nextRank=owner?board.nodes.filter(n=>n.storyParent===owner.id).reduce((next,n)=>Math.max(next,(n.storyOrder||0)+1),0):0;
+  const nextRank=owner?nextOwnedOrder(owner.id):0;
   for(const [i,n] of nodes.entries()){
    const mapped=ids.get(n.storyParent);
    if(mapped)n.storyParent=mapped;
@@ -905,6 +1023,34 @@
   const z=view().z;
   const w=Math.max(72,Math.min(362,(canvas.clientWidth-32)/z,Math.max(264,208/z)));
   addNote(undefined,{storyFit:true,w,h:Math.max(128,Math.min(176,100/z)),...data});
+ }
+ function outletDrop(event,g,point,snap){
+  if(snap||!enabled()||Math.hypot(event.clientX-g.storySocketStart.x,event.clientY-g.storySocketStart.y)<5)return null;
+  const surface=document.elementFromPoint(event.clientX,event.clientY);
+  if(surface?.closest('#canvas')!==canvas||surface.closest('button,details,.inline-ui,.node,[data-edge]'))return null;
+  const part=board.nodes.find(n=>n.id===g.id);
+  if(!isPart(part))return null;
+  return point.x>=part.x&&point.x<=part.x+part.w&&point.y>g.start.y?'owned':'menu';
+ }
+ function addOutletCard(owner,point,partId,owned){
+  if(!enabled()||board!==owner||!isPart(board.nodes.find(n=>n.id===partId)))return;
+  const card={id:uid(),x:point.x,y:point.y};
+  if(owned){card.storyParent=partId;card.storyOrder=nextOwnedOrder(partId)}
+  newIdea(card);
+  if(owned){
+   revealPart(board.nodes.find(n=>n.id===card.id));
+  }else{
+   board.edges.push({id:uid(),from:partId,to:card.id,fromSide:'bottom',toSide:'top',portsExplicit:true,label:''});
+   drawEdges();change();
+  }
+ }
+ function offerOutletCard(event,point,partId){
+  const owner=board;
+  // Present the outlet choices at the release point, without the background's editing commands.
+  fileMenu({target:$('fileContext'),clientX:event.clientX,clientY:event.clientY,
+   preventDefault:()=>event.preventDefault(),stopPropagation:()=>event.stopPropagation()},[
+   ['在这里添加所属卡',()=>addOutletCard(owner,point,partId,true)],['在这里新建关联卡',()=>addOutletCard(owner,point,partId,false)]
+  ]);
  }
  action('新建灵感卡',()=>newIdea());
  action('新建灵感文件夹',()=>createFrame('folder'));

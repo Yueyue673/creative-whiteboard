@@ -6,7 +6,11 @@ const {chromium}=require('playwright');
 async function checkPartOutlets(page,frame,node){
  const center=async id=>{
   const rect=await node(id).locator('.port.bottom').boundingBox();
+  const part=await node(id).boundingBox();
+  const hub=await frame.locator('[data-story-owner="'+id+'"] .story-hub').boundingBox();
   assert(rect.width>=23&&rect.width<=25,'the invisible outlet stays finger-sized in an overview');
+  assert(Math.abs(rect.x+rect.width/2-part.x-part.width/2)<1,'the hit target follows the centre of this Part');
+  assert(Math.hypot(rect.x+rect.width/2-hub.x-hub.width/2,rect.y+rect.height/2-hub.y-hub.height/2)<1,'the visible joint and hit target coincide');
   return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
  };
  const press=async(point,id)=>{
@@ -17,13 +21,14 @@ async function checkPartOutlets(page,frame,node){
  for(const width of [1360,390,320]){
   await page.setViewportSize({width,height:860});await frame.locator('#fit').click();
   const child=await center('story-light'),parent=await center('story-middle');
-  await press({x:child.x+7,y:child.y+3},'story-light');
-  await press({x:parent.x-7,y:parent.y+3},'story-middle');
+  const away=Math.sign(child.x-parent.x);
+  await press({x:child.x+7*away,y:child.y+3},'story-light');
+  await press({x:parent.x-7*away,y:parent.y+3},'story-middle');
   if(width<400){
    // Both DOM hit targets cover these points. Physical distance decides the owner.
    const toward=t=>({x:child.x+t*(parent.x-child.x),y:child.y+t*(parent.y-child.y)});
-   await press(toward(.2),'story-light');await press(toward(.8),'story-middle');
-   const end=await center('story-end'),destination=toward(.8);
+   await press(toward(.43),'story-light');await press(toward(.57),'story-middle');
+   const end=await center('story-end'),destination=toward(.57);
    await page.mouse.move(end.x+6,end.y+2);await page.mouse.down();
    await page.mouse.move(destination.x,destination.y,{steps:8});
    assert.deepEqual(await frame.evaluate(()=>[gesture?.snap?.id,gesture?.snap?.side]),['story-middle','bottom']);
@@ -38,6 +43,65 @@ async function checkPartOutlets(page,frame,node){
  }
  await page.keyboard.press('Escape');
  await page.setViewportSize({width:1360,height:860});await frame.locator('#fit').click();
+}
+
+async function checkOwnedOutletCard(page,frame,node){
+ const snapshot=()=>frame.evaluate(()=>({ids:board.nodes.map(n=>n.id),edges:clone(board.edges),history:history.length}));
+ const original=await snapshot(),port=await node('story-light').locator('.port.bottom').boundingBox();
+ const canvas=await frame.locator('#canvas').boundingBox(),menu=frame.locator('#fileContext');
+ const hint=frame.locator('.story-outlet-hint');
+ const pull=async()=>{
+  await page.mouse.move(port.x+port.width/2,port.y+port.height/2);await page.mouse.down();
+  await page.mouse.move(port.x+port.width/2,port.y+port.height+27,{steps:10});
+ };
+ await pull();assert(await hint.isVisible(),'downward onto empty canvas previews an owned card');
+ assert.deepEqual(await snapshot(),original,'the release hint creates no card');
+ await page.mouse.move(canvas.x+canvas.width*.92,canvas.y+canvas.height*.8,{steps:6});
+ assert(await hint.isHidden(),'moving sideways leaves the direct creation area');
+ await page.mouse.move(port.x+port.width/2,port.y+port.height+27,{steps:6});assert(await hint.isVisible());
+ await page.keyboard.press('Escape');await page.mouse.up();
+ assert(await hint.isHidden());assert.deepEqual(await snapshot(),original);
+ await pull();await page.mouse.up();
+ assert(await hint.isHidden());assert(await menu.isHidden(),'direct creation never also opens a menu');
+ assert.deepEqual(await frame.evaluate(()=>[board.nodes.length,board.edges.length,history.length,
+  board.nodes.find(n=>n.id===editorId)?.storyParent,document.activeElement.id]),
+  [original.ids.length+1,original.edges.length,original.history+1,'story-light','title']);
+ await page.keyboard.press('Escape');await page.keyboard.press('Control+z');assert.deepEqual(await snapshot(),original);
+ const existing=await node('story-spare').boundingBox();
+ await page.mouse.move(port.x+port.width/2,port.y+port.height/2);await page.mouse.down();
+ await page.mouse.move(existing.x+existing.width*.5,existing.y+existing.height*.5,{steps:12});
+ assert.equal(await frame.evaluate(()=>gesture?.snap?.id),'story-spare');
+ await page.mouse.up();
+ assert.deepEqual(await frame.evaluate(()=>{const e=board.edges.at(-1),n=board.nodes.find(item=>item.id===e.to);
+  return [e.from,e.fromSide,e.to,n.storyParent??null];}),['story-light','bottom','story-spare',null]);
+ await page.keyboard.press('Control+z');assert.deepEqual(await snapshot(),original);
+ await page.mouse.move(port.x+port.width/2,port.y+port.height/2);await page.mouse.down();
+ await page.mouse.move(canvas.x+canvas.width*.92,canvas.y+canvas.height*.8,{steps:12});await page.mouse.up();
+ assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['在这里添加所属卡','在这里新建关联卡']);
+ await menu.getByRole('menuitem',{name:'在这里添加所属卡',exact:true}).click();
+ const card=await frame.evaluate(()=>{const n=board.nodes.find(item=>item.id===editorId);
+  return {id:n?.id,parent:n?.storyParent,focus:document.activeElement.id,history:history.length};});
+ assert.equal(card.parent,'story-light');assert.equal(card.focus,'title');
+ assert.equal(card.history,original.history+1,'creating the card and its membership is one edit');
+ assert.deepEqual((await snapshot()).edges,original.edges,'membership adds no manual edge');
+ assert.equal(await frame.locator('[data-story-owner="story-light"] [data-story-card="'+card.id+'"]').count(),1);
+ await page.keyboard.insertText('从接口直接写');
+ assert.equal(await frame.evaluate(id=>board.nodes.find(n=>n.id===id).title,card.id),'从接口直接写');
+ await page.keyboard.press('Escape');await page.keyboard.press('Control+z');
+ assert.equal(await frame.evaluate(id=>board.nodes.find(n=>n.id===id).title,card.id),'','typing is its own undo');
+ await page.keyboard.press('Control+z');
+ assert.deepEqual(await snapshot(),original,'one further undo removes the created card and its membership');
+}
+
+async function checkWordSize(page,frame){
+ const word=frame.locator('#nodes>.story-word').first();
+ const dimensions=()=>word.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
+ const before=await dimensions();
+ await word.dblclick();await word.locator('.live-layout').waitFor();
+ await frame.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+ assert.deepEqual(await dimensions(),before,'opening a word for writing keeps its dimensions');
+ await page.keyboard.press('Escape');await word.locator('.read-layout').waitFor();
+ assert.deepEqual(await dimensions(),before);
 }
 
 async function run(){
@@ -64,6 +128,8 @@ async function run(){
   await frame.locator('#fit').click();
   const init=await frame.evaluate(()=>clone({edges:board.edges,nodes:board.nodes.map(n=>[n.id,n.storyParent])}));
   await checkPartOutlets(page,frame,node);
+  await checkOwnedOutletCard(page,frame,node);
+  await checkWordSize(page,frame);
   assert.deepEqual(await frame.evaluate(()=>clone(board.edges)),init.edges);
   await node('story-middle').locator('h3').dblclick();
   await frame.locator('#partBody').fill('听到脚步，镜头才转向窗边。');

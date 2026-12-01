@@ -54,8 +54,10 @@ async function run(){
   assert.equal(await savedWindow.evaluate(()=>document.documentElement.dataset.appearance),'resolve');
   await savedWindow.close();
   await theme('archive-paper');
-  const heading=frame.locator('[data-id="given-part"].story-root h3');
-  assert.match(await heading.evaluate(el=>getComputedStyle(el).clipPath),/^(shape|polygon)\(/);
+  const paper=frame.locator('[data-id="given-part"].story-root > .inner');
+  const outline=await paper.evaluate(el=>['::before','::after'].map(layer=>getComputedStyle(el,layer).clipPath));
+  assert.match(outline[0],/^(shape|polygon)\(/);
+  assert.equal(outline[1],outline[0],'the ink contour and the paper share one continuous silhouette');
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);
@@ -65,6 +67,12 @@ async function run(){
    const path=document.querySelector('[data-edge=given-relation] .connector-line'),owner=document.querySelector('.story-branch');
    const hub=document.querySelector('.story-hub'),arrow=$('connectorArrow').querySelector('path');
    const manual=getComputedStyle(path),branch=getComputedStyle(owner),joint=getComputedStyle(hub);
+   const stem=hub.closest('[data-story-owner]').querySelector('.story-stem');
+   const start=stem.getPointAtLength(0),visible=start.matrixTransform(stem.getScreenCTM());
+   const paper=document.querySelector('#nodes>[data-id=given-part]').getBoundingClientRect();
+   if(Math.abs(visible.x-(paper.left+paper.width/2))>.75||Math.abs(visible.y-paper.bottom)>.75||
+      Math.abs(hub.cx.baseVal.value-start.x)>.01||Math.abs(hub.cy.baseVal.value-start.y-16)>.01)
+    throw Error('The visible stem and joint must remain centered beneath the archive Part');
    return {zoom:view().z,manual:{color:manual.stroke,dash:manual.strokeDasharray,marker:manual.markerEnd},
     arrow:getComputedStyle(arrow).stroke,guide:{color:branch.stroke,dash:branch.strokeDasharray,weight:parseFloat(branch.strokeWidth)*
      (branch.vectorEffect==='non-scaling-stroke'?1:view().z)},hub:{x:hub.getAttribute('cx'),y:hub.getAttribute('cy'),edge:joint.stroke},
