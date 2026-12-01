@@ -93,7 +93,9 @@
    el.dataset.storyRole=kind;
    const title=el.querySelector(':scope > .inner h3');
    if(index){
-    el.style.setProperty('--story-depth',index.split('.').length);
+    const depth=index.split('.').length;
+    el.style.setProperty('--story-depth',depth);
+    el.classList.toggle('story-root',depth===1);
     if(title)title.dataset.storyNumber=index;
    }
   }

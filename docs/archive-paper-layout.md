@@ -1,11 +1,12 @@
 # 档案纸工作台 · 版式研究与验收
 
-在现有「外观与操作」选「档案纸」。保留真实白板标签、Part 编号和文件归属，用暖纸色、墨色、微弱底纹与清楚的分隔线来组织界面。短动效只作用于菜单、工具状态和新出现的面板。减少动态效果时直接显示。Part、卡片、固定归属汇合点和手工线继续共用画布几何。
+新浏览器首次打开使用「档案纸」。选过配色的浏览器沿用个人设置，可从右上角「⋯ → 外观」切换。顶层 Part 用墨黑斜肩页签，子 Part 用灰绿索引纸，灵感文件夹用褐色标签。标签直接显示白板里的名字和顺序。窗口缩窄、拖到另一层或撤销时，页签随当前结构更新。图片卡的装订边留在画面外，剧本的细页边线留在文字左侧。短动效只作用于菜单、工具状态和新出现的面板，系统开启减少动态效果时直接显示。
 
 ## 从资料学什么
 
 | 资料 | 可用的原则 | 应用或检验 |
 |---|---|---|
+| [Material 3：文字层级](https://m3.material.io/styles/typography/applying-type) | 标题、短标签和正文承担不同的阅读任务。 | 中文 Part 名用衬线字，已有顺序号用等宽字，正文沿用作者选过的字体。 |
 | [Material / Android：辅助面板布局](https://developer.android.com/develop/ui/views/layout/canonical-layouts?hl=en) | 宽度不足时改辅助面板的摆法，让主要内容仍有可用空间。 | 桌面白板与剧本并排，窄窗口上下排列，适配分栏后变窄的单个窗口。 |
 | [IBM Carbon：2× Grid](https://www.carbondesignsystem.com/building-blocks/foundations/2x-grid/guidelines) | 用重复的对齐线与间距组织内容和空白，容器可随内容变化。 | 比较标签、素材列表、剧本工具和正文是否共享边界。Part 的对齐线、缩进和出线点保持稳定。 |
 | [Adobe Spectrum：面板密度](https://spectrum.adobe.com/web/design-only/components/standard-panel) | 专业工具的常用区域可用紧凑密度；成组的工具比均匀堆叠更容易找。 | 选稿与台词工具在同一行，改名只在需要时展开；测工具区高度、可用正文宽度、列表首屏可见行数。 |

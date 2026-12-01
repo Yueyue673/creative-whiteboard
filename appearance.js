@@ -74,7 +74,11 @@ SOFTWARE.
    pattern:['plain','dots','grid'].includes(p.pattern)?p.pattern:'plain',gridSize:bounded(p.gridSize??24,12,64,24),paperTypeface:Object.hasOwn(paperTypefaces,p.paperTypeface)?p.paperTypeface:'original',
    overviewMode:['smart','original'].includes(p.overviewMode)?p.overviewMode:'smart',overviewAt:Math.round(bounded(p.overviewAt??45,15,75,45)),overviewFont:Math.round(bounded(p.overviewFont??12,9,18,12))};
  }
- function read(){try{return normalise(JSON.parse(localStorage.getItem(key)||'{}'))}catch{return normalise()}}
+ const firstAppearance=()=>normalise({preset:'archive-paper'});
+ function read(){
+  try{const saved=localStorage.getItem(key);return saved===null?firstAppearance():normalise(JSON.parse(saved))}
+  catch{return firstAppearance()}
+ }
  function interfacePrefs(){try{const ui=JSON.parse(localStorage.getItem('creative-interface')||'{}');return {scale:bounded(ui?.scale??1,.8,1.25,1),width:bounded(ui?.width??340,260,520,340)}}catch{return {scale:1,width:340}}}
  function applyInterface(ui){localStorage.setItem('creative-interface',JSON.stringify(ui));if(typeof applyInterfacePrefs==='function')applyInterfacePrefs(ui,false);window.dispatchEvent(new CustomEvent('creative-appearance-sizing',{detail:ui}))}
  function savedPresets(){
@@ -437,7 +441,7 @@ SOFTWARE.
    const input=event.target;if(input.type==='number'&&!input.validity.valid){input.setAttribute('aria-invalid','true');navigation.querySelector('.navigation-message').textContent='请填写范围内的移动距离；未完成的数值暂不应用。';return}
    input.removeAttribute('aria-invalid');const value=input.type==='checkbox'?input.checked:Number(input.value)/(id==='navZoom'?100:1);saveNavigation({...navigationPrefs(),[key]:value});refreshSaved();
   };
-  d.querySelector('#appearanceReset').onclick=()=>{message('');p=normalise();applyInterface({scale:1,width:340});saveNavigation(navigationDefaults);update()};
+  d.querySelector('#appearanceReset').onclick=()=>{message('');p=firstAppearance();applyInterface({scale:1,width:340});saveNavigation(navigationDefaults);update()};
   d.querySelector('#appearanceRevert').onclick=()=>{message('');p=normalise(opening.appearance);applyInterface(opening.ui);const operationSaved=saveNavigation(opening.navigation);if(update()!==false&&operationSaved)message('已还原打开设置时的外观与操作偏好。')};
   d.querySelector('#appearanceDone').onclick=()=>d.close();
   const storage=e=>{if(!owns())return;if([key,'creative-interface'].includes(e.key)){p=read();update(false)}else if(e.key===navigationKey){renderNavigation();refreshSaved()}else if(e.key===collectionKey)refreshSaved()};window.addEventListener('storage',storage);

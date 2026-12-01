@@ -28,13 +28,16 @@ async function run(){
   const written=await fetch(base+'/api/boards/archive',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(item)});
   assert.equal(written.status,200);
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
-  const page=await browser.newPage({viewport:{width:1360,height:860}});
+  const workspace=await browser.newContext({viewport:{width:1360,height:860}});
+  const page=await workspace.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base+'/?board=archive');
   await page.waitForFunction(()=>pane(current())?.state()?.boardId==='archive'&&!pane(current()).state().loading);
   const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
   await frame.locator('.story-hub').waitFor({state:'attached'});
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.appearance),'archive-paper');
+  assert.equal(await frame.evaluate(()=>document.documentElement.dataset.appearance),'archive-paper');
   const authored=()=>frame.evaluate(()=>JSON.stringify({nodes:board.nodes,edges:board.edges,drafts:board.storyDrafts}));
   const before=await authored();
   async function theme(preset){
@@ -44,7 +47,15 @@ async function run(){
    await page.locator('#appearanceDone').click();
    await frame.waitForFunction(preset=>document.documentElement.dataset.appearance===preset,preset);
   }
+  await theme('resolve');
+  const savedWindow=await page.context().newPage();
+  await savedWindow.goto(base+'/?board=archive');
+  await savedWindow.waitForFunction(()=>window.whiteboardAppearance);
+  assert.equal(await savedWindow.evaluate(()=>document.documentElement.dataset.appearance),'resolve');
+  await savedWindow.close();
   await theme('archive-paper');
+  const heading=frame.locator('[data-id="given-part"].story-root h3');
+  assert.match(await heading.evaluate(el=>getComputedStyle(el).clipPath),/^polygon\(/);
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);

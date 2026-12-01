@@ -356,7 +356,7 @@ body #workspaceSidebar .asset-row[data-attachment-origin]>div small,body #worksp
 body #workspaceSidebar #wfPickedBar.wf-attachment-actions #wfPickedTags,body #workspaceSidebar #wfPickedBar:not(.wf-attachment-actions) #collectAttachments{display:none!important}
 body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0;min-height:44px;padding:6px}
 
-/* Archive paper uses the existing workspace and keeps its geometry intact. */
+/* The same stock, ink and die-cut shoulder run through the index and the canvas. */
 :root[data-appearance="archive-paper"]{
  --archive-ink:#292b25;
  --archive-paper:#f6f1e5;
@@ -364,21 +364,31 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  --archive-index:#e1d8c5;
  --archive-guide:#47675f;
  --archive-relation:#62594e;
+ --archive-rule:#787462;
+ --archive-stock:#e7dcc0;
+ --archive-slip:#ccd5ce;
+ --archive-display:Georgia,"Noto Serif CJK SC","Songti SC",SimSun,serif;
+ --archive-mono:ui-monospace,Consolas,"Microsoft YaHei",monospace;
+ --archive-shoulder:polygon(0 0,calc(100% - 17px) 0,calc(100% - 13px) 2px,calc(100% - 4px) calc(100% - 3px),100% 100%,0 100%);
+ --archive-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .68' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .18 0 0 0 0 .15 0 0 0 0 .1 .065 .065 .065 0 -.065'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h140v140H0z'/%3E%3C/svg%3E");
  --archive-ease:cubic-bezier(.2,.75,.25,1);
 }
 :root[data-appearance="archive-paper"] body #shellHeader{
- background:var(--ui-bg);border-bottom-color:var(--archive-edge)
+ background:var(--archive-grain),var(--ui-bg);border-bottom-color:var(--archive-rule)
 }
 :root[data-appearance="archive-paper"] #shellHeader .studio-brand{
- font-weight:650;letter-spacing:.045em
+ font:700 19px/1.15 var(--archive-display);letter-spacing:.07em
+}
+:root[data-appearance="archive-paper"] #shellHeader .studio-brand svg{
+ width:24px;height:24px;padding:3px;background:var(--archive-ink);color:var(--archive-paper);border-radius:2px
 }
 :root[data-appearance="archive-paper"] body #tabHeaders{
- background:var(--ui-canvas);border-bottom-color:var(--archive-edge)
+ background:var(--archive-grain),var(--archive-index);border-bottom-color:var(--archive-rule)
 }
 :root[data-appearance="archive-paper"] body .tab-group{padding-bottom:0}
 :root[data-appearance="archive-paper"] body .tab{
- align-self:stretch;background:var(--archive-index);color:var(--archive-ink);
- border:1px solid var(--archive-edge);border-bottom:0;border-radius:10px 10px 0 0
+ align-self:stretch;background:var(--archive-paper);color:var(--archive-ink);padding-right:13px;
+ border:1px solid var(--archive-edge);border-bottom:0;border-radius:3px 0 0;clip-path:var(--archive-shoulder)
 }
 :root[data-appearance="archive-paper"] body .tab:hover{background:var(--ui-hover)}
 :root[data-appearance="archive-paper"] body .tab[aria-current="true"]{
@@ -388,13 +398,13 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  background:var(--archive-ink);color:var(--archive-paper)!important;border-color:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] .tab-group.active-pane .tab[aria-current="true"] :is(.tab-open,.tab-close,.state){color:inherit}
+:root[data-appearance="archive-paper"] .tab .tab-open{font-weight:600;letter-spacing:.04em}
 :root[data-appearance="archive-paper"] body .tab-group.active-pane .tab[aria-current="true"]::after{content:none}
 :root[data-appearance="archive-paper"] .tab-group.active-pane .tab[aria-current="true"] button:hover{background:#ffffff20}
 :root[data-appearance="archive-paper"][data-canvas-pattern="plain"] body #canvas{
  background-color:var(--ui-canvas);
- background-image:radial-gradient(circle at 1px 1px,#52483813 .45px,transparent .75px),
-  radial-gradient(circle at 3px 4px,#fffdf58a .55px,transparent .9px)!important;
- background-size:7px 9px,11px 13px
+ background-image:var(--archive-grain),radial-gradient(ellipse at 26% 12%,#fffdf765,transparent 72%)!important;
+ background-size:140px 140px,100% 100%
 }
 :root[data-appearance="archive-paper"] :is(#workspaceSidebar,#globalExplorer,#storyScripts){
  background:var(--ui-panel);border-color:var(--archive-edge)
@@ -405,7 +415,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 }
 :root[data-appearance="archive-paper"] body #workspaceSidebar .workspace-tabs button{
  background:var(--archive-index);border:1px solid var(--archive-edge);border-bottom:0;
- border-radius:8px 8px 0 0;color:var(--archive-ink)
+ border-radius:2px 0 0;clip-path:var(--archive-shoulder);padding-right:16px;color:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] body #workspaceSidebar .workspace-tabs button.current{
  background:var(--archive-ink)!important;color:var(--archive-paper)!important
@@ -422,22 +432,75 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] body #canvas :is(#creationDock,#canvasTools),
 :root[data-appearance="archive-paper"] .story-tools summary,
 :root[data-appearance="archive-paper"] .story-tool-list{
- border-color:var(--archive-edge);background:var(--archive-paper);
- box-shadow:0 2px 6px #4d39281a
+ border-color:var(--archive-rule);background:var(--archive-paper);border-radius:3px;
+ box-shadow:0 2px 0 #645c481f,0 4px 8px #4d39280c
 }
-:root[data-appearance="archive-paper"] #canvas .story-tools summary{border-radius:9px 9px 4px 4px}
+:root[data-appearance="archive-paper"] #canvas .story-tools summary{
+ border-radius:2px;border-left:4px solid var(--archive-guide);font-weight:600
+}
+@media(min-height:460px){
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty{
+  box-sizing:border-box;padding:clamp(16px,3vw,32px);text-align:left;
+  background:var(--archive-grain),var(--ui-panel);border:1px solid var(--archive-rule);border-radius:2px;
+  box-shadow:2px 3px 0 -1px var(--archive-stock),2px 3px 0 var(--archive-edge)
+ }
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty h1{
+  font-family:var(--archive-display);color:var(--ui-text);padding-bottom:10px;border-bottom:1px dotted var(--archive-rule)
+ }
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty .empty-purpose{color:var(--ui-muted)}
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty .empty-actions{max-width:none}
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty button{border-radius:2px}
+ :root[data-appearance="archive-paper"] #canvas.empty-start #empty #emptyWrite{background:var(--archive-ink);color:var(--archive-paper)}
+}
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role]{
- --story-stroke:var(--archive-edge);
- border-radius:8px;background:color-mix(in srgb,var(--archive-paper) 56%,var(--ui-canvas))
+ --folio-stock:var(--archive-slip);--folio-tab:#516259;--story-stroke:transparent;
+ background:transparent;border-radius:2px;box-shadow:none
 }
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3::before{
- color:var(--archive-guide);opacity:1;font-family:ui-monospace,Consolas,monospace
+:root[data-appearance="archive-paper"] #nodes>.node.story-root{
+ --folio-stock:var(--archive-stock);--folio-tab:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]{
- --story-stroke:#8a795c;background:color-mix(in srgb,#d2bb91 38%,var(--archive-paper))
+ --folio-stock:#d7c3a1;--folio-tab:#735538
 }
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]>.inner{
- border-top:3px solid #a68960;padding-top:5px
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role]>.inner{
+ position:relative;padding:0;overflow:visible
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role]>.inner::before{
+ content:"";position:absolute;inset:15px -1px -1px;pointer-events:none;border:1px solid var(--archive-rule);
+ border-radius:0 3px 3px 2px;background:var(--archive-grain),var(--folio-stock);box-shadow:0 2px 0 #544b3b28
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role]>.inner h3{
+ position:relative;width:max-content;max-width:100%;box-sizing:border-box;padding:1px 20px 2px 8px;
+ clip-path:var(--archive-shoulder);background:var(--folio-tab);color:var(--archive-paper);
+ font:600 16px/24px var(--archive-display)
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3::before{
+ color:inherit;opacity:.87;font:500 13px/1 var(--archive-mono);margin-right:7px;padding-right:7px;border-right:1px solid #f6f1e55c
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-root)>.inner h3{
+ isolation:isolate;background:var(--archive-rule);color:#283b34
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-root)>.inner h3::after{
+ content:"";position:absolute;z-index:-1;inset:1px 1px 0;clip-path:var(--archive-shoulder);
+ background:var(--archive-grain),var(--folio-stock);pointer-events:none
+}
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-root)>.inner h3::before{border-color:#53675c65}
+:root[data-appearance="archive-paper"] #nodes>.node:is(.paper-card,.story-auto.image){
+ border-color:var(--paper-edge,#837e70);border-radius:2px;box-shadow:1px 2px 0 #5b514029,0 4px 8px #342d1f0e
+}
+/* Print the rule on the slip, not over the authored text or artwork. */
+:root[data-appearance="archive-paper"] #nodes>.story-auto.note .edit-scroll{
+ background-image:var(--archive-grain)
+}
+:root[data-appearance="archive-paper"] #nodes>.story-auto .edit-scroll:has(>.cell-images,>textarea:not(.empty-field):nth-of-type(2))>textarea:first-of-type{
+ background:linear-gradient(90deg,var(--paper-edge),var(--paper-edge)) left bottom 5px/100% 1px no-repeat
+}
+:root[data-appearance="archive-paper"] #nodes>.story-auto.image .edit-scroll .cell-images img{
+ border-radius:0;outline:1px solid var(--paper-edge);outline-offset:-1px
+}
+:root[data-appearance="archive-paper"] #nodes>.story-auto.image .edit-scroll{
+ background:radial-gradient(circle at 3px 9px,var(--paper-edge) 1px,transparent 1.7px) 1px 0/6px 20px repeat-y,
+  linear-gradient(90deg,transparent 7px,var(--paper-edge) 7px 8px,transparent 8px)
 }
 :root[data-appearance="archive-paper"] #nodes>.node.story-drop-target{outline-color:var(--archive-guide)}
 :root[data-appearance="archive-paper"] .story-drop-slot{border-color:var(--archive-guide);background:#587d6d19}
@@ -454,17 +517,21 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #edgePaths .connector.selected .connector-line{stroke:var(--ui-focus,var(--ui-accent))}
 :root[data-appearance="archive-paper"] #storyScripts{padding:12px;gap:9px}
 :root[data-appearance="archive-paper"] .story-script-heading{
- padding-bottom:8px;border-bottom:1px solid var(--archive-edge)
+ padding-bottom:8px;border-bottom:1px solid var(--archive-rule)
+}
+:root[data-appearance="archive-paper"] .story-script-heading>strong{
+ font:700 18px/1.4 var(--archive-display)
 }
 :root[data-appearance="archive-paper"] #storyScriptBody{
- background:var(--ui-field);border-color:var(--archive-edge);border-radius:4px;padding:15px 13px
+ background:linear-gradient(90deg,transparent 10px,#a66b5255 10px 11px,transparent 11px),var(--ui-field);
+ border-color:var(--archive-edge);border-radius:2px;padding:15px 16px 15px 21px
 }
 :root[data-appearance="archive-paper"] :is(#boardPicker,#appearanceDialog,.story-tool-list){
  border-color:var(--archive-edge)
 }
 @media(max-width:500px){
  :root[data-appearance="archive-paper"] #storyScripts{padding:5px;gap:5px}
- :root[data-appearance="archive-paper"] #storyScriptBody{padding:8px}
+ :root[data-appearance="archive-paper"] #storyScriptBody{padding:8px 8px 8px 15px}
 }
 @media(prefers-reduced-motion:no-preference){
  :root[data-appearance="archive-paper"] :is(.tab,button,summary):not(:disabled){
