@@ -273,26 +273,32 @@
  function nestCueY(box,x,w,h,preview,g){
   const {x:panX,y:panY,z}=view(),rect=canvas.getBoundingClientRect();
   const left=rect.left+panX+x*z,right=left+w*z,top=rect.top+panY;
-  const blockers=[...storyControlBounds(),dropStatus.getBoundingClientRect()]
-   .filter(r=>r.height&&r.left<right&&r.right>left);
   const toWorld=y=>(y-top)/z;
   const start=toWorld(rect.top+4),end=toWorld(rect.bottom-4),gap=4/z;
   const rowBuffer=partOrderBuffer/z;
+  const bands=rects=>rects.filter(r=>r.width&&r.height&&r.left<right&&r.right>left)
+   .map(r=>({start:toWorld(r.top)-gap,end:toWorld(r.bottom)+gap}));
+  const controls=bands([...storyControlBounds(),dropStatus.getBoundingClientRect()]);
   const headings=[...preview.numbers.keys()].filter(id=>!g.ids.has(id)).map(id=>preview.boxes.get(id))
-   .filter(heading=>heading.x<x+w&&heading.x+heading.w>x);
-  const fits=y=>y>=start&&y+h<=end&&
-   blockers.every(r=>y+h+gap<=toWorld(r.top)||y>=toWorld(r.bottom)+gap)&&
-   headings.every(r=>y+h+gap<=r.y||y>=r.y+whiteboardStoryLayout.heading+rowBuffer);
+   .filter(heading=>heading.x<x+w&&heading.x+heading.w>x)
+   .map(heading=>({start:heading.y-gap,end:heading.y+whiteboardStoryLayout.heading+rowBuffer}));
+  const fields=host.querySelectorAll(':scope > .node:not(.frame) :is([data-preview-id=title],#title)');
+  const labels=$('edgePaths').querySelectorAll('.connector text');
+  const readableText=bands([...fields,...labels].map(el=>el.getBoundingClientRect()));
   const below=box.y+box.h+rowBuffer,above=box.y-h-gap;
-  if(fits(below))return below;
-  if(fits(above))return above;
   const headingEnd=box.y+Math.min(box.h,whiteboardStoryLayout.heading);
-  // A large Part may span most of a short pane. Keep its heading available
-  // for insertion and choose the nearest clear band beside it.
-  return [headingEnd+rowBuffer,start,end-h,...blockers.flatMap(r=>[toWorld(r.top)-h-gap,toWorld(r.bottom)+gap]),
-   ...headings.flatMap(r=>[r.y-h-gap,r.y+whiteboardStoryLayout.heading+rowBuffer])]
-   .filter(y=>(y+h+gap<=box.y||y>=headingEnd+gap)&&fits(y))
-   .sort((a,b)=>Math.abs(a-headingEnd)-Math.abs(b-headingEnd))[0];
+  const required=[...controls,...headings];
+  const findClearBand=blocked=>{
+   const fits=y=>y>=start&&y+h<=end&&blocked.every(band=>y+h<=band.start||y>=band.end);
+   if(fits(below))return below;
+   if(fits(above))return above;
+   return [headingEnd+rowBuffer,start,end-h,...blocked.flatMap(band=>[band.start-h,band.end])]
+    .filter(y=>(y+h+gap<=box.y||y>=headingEnd+gap)&&fits(y))
+    .sort((a,b)=>Math.abs(a-headingEnd)-Math.abs(b-headingEnd))[0];
+  };
+  // Keep the drop available on a crowded canvas, and prefer a nearby band
+  // where the card titles and relationship labels remain readable.
+  return findClearBand([...required,...readableText])??findClearBand(required);
  }
  function showNestSlot(g,preview){
   const id=g.drop?.targetId,target=g.base.byId.get(id),box=preview.boxes.get(id);
@@ -382,8 +388,8 @@
   const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
    '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);
-  showNestSlot(g,preview);
   drawEdges();
+  showNestSlot(g,preview);
  }
 
  const pointerDown=canvas.onpointerdown;

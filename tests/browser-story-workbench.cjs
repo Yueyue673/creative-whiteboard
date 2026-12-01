@@ -470,6 +470,7 @@ async function run(){
       .reduce((total,fn)=>total+fn.ranges[0].count,0);
      assert.equal(calls('story-workbench.js','updateDrag'),12);
      assert.equal(calls('story-layout.js','layout'),0,'pointer motion within one insertion slot must reuse its layout');
+     assert.equal(calls('story-workbench.js','nestCueY'),0,'the nesting cue must keep its position within the slot');
      console.log('12 in-slot pointer moves: 0 full Part layouts, 12 distinct edge and stem positions');
     }finally{
      await profiler.send('Profiler.stopPreciseCoverage');
@@ -681,11 +682,35 @@ async function run(){
   });
   assert(geometry.overlap,'the lifted Part covers the same point as the insertion guide');
   assert(geometry.width>=2.9&&geometry.front,'the insertion line stays legible and in front of the lifted Part');
+  const denseOffer=denseFrame.locator('.story-nest-slot[data-story-target=dense-b]');
+  const denseLabel=denseFrame.locator('[data-edge=dense-return] text');
+  const [offerBox,cardTitle,relationLabel]=await Promise.all([denseOffer.boundingBox(),
+   densePart('声音').locator('[data-preview-id=title]').boundingBox(),denseLabel.boundingBox()]);
+  assert(offerBox&&cardTitle&&relationLabel);
+  const meet=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
+  assert(!meet(offerBox,cardTitle)&&!meet(offerBox,relationLabel),'the nesting cue should leave the visible card title and relationship label readable');
+  await densePage.mouse.move(denseTarget.x+denseTarget.width*.63,denseTarget.y+10,{steps:5});
+  assert.deepEqual(await denseOffer.boundingBox(),offerBox,'the cue must stay put while the connection moves');
+  await densePage.mouse.move(offerBox.x+offerBox.width/2,offerBox.y+offerBox.height/2,{steps:14});
+  assert.equal(await denseOffer.evaluate(el=>el.classList.contains('is-active')),true);
+  assert.match(await denseFeedback.textContent(),/放入 从声音认出走廊后面的房间/);
+  assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
   await densePage.keyboard.press('Escape');
   await densePage.mouse.up();
   assert.equal(await denseFrame.locator('.story-insert-guide:visible').count(),0);
   assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
   assert.equal(await densePath.getAttribute('d'),beforeDensePath);
+  await densePage.mouse.move(denseSource.x+denseSource.width*.57,denseSource.y+9);
+  await densePage.mouse.down();
+  await densePage.mouse.move(denseTarget.x+denseTarget.width*.60,denseTarget.y+9,{steps:12});
+  await densePage.mouse.move(offerBox.x+offerBox.width/2,offerBox.y+offerBox.height/2,{steps:14});
+  await densePage.mouse.up();
+  assert.deepEqual(await denseFrame.evaluate(()=>({
+   scene:board.nodes.find(node=>node.id==='dense-a').storyParent,
+   image:board.nodes.find(node=>node.id==='画面').storyParent,edges:clone(board.edges)
+  })),{scene:'dense-b',image:'dense-a',edges:denseEdges});
+  await densePage.keyboard.press('Control+z');
+  assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
   await densePart('dense-b').locator('h3').click();
   await denseFrame.locator('.story-tools summary').click();
   const insertActions=denseFrame.getByRole('group',{name:'从声音认出走廊后面的房间',exact:true});
@@ -700,7 +725,7 @@ async function run(){
   await densePage.keyboard.press('Control+z');
   assert.deepEqual(await denseFrame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,steps:history.length})),denseBefore);
   await densePage.close();
-  console.log('Dense archive layout at 48%: visible insertion line above moving paper, live relationship, cancellation and relative insertion verified');
+  console.log('Dense archive layout at 48%: insertion line, clear and stable nesting cue, live relationship, cancellation, undo and relative insertion verified');
 
   const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
   for(const width of [320,1360]){
