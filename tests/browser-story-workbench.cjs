@@ -311,7 +311,7 @@ async function run(){
   const last=await point('story-end',.98),quietBefore=await box('story-quiet');
   const rootOrder=(await state()).nodes.find(n=>n.id==='story-open').storyOrder;
   await start('story-open');await move(last);
-  assert.match(await preview.textContent(),/移到成片 · 第 3 段/);
+  assert.match(await preview.textContent(),/移到成片 · 插在/);
   assert.notEqual((await box('story-quiet')).x,quietBefore.x);
   await page.mouse.up();
   assert.equal((await state()).nodes.find(n=>n.id==='story-open').storyOrder,2);
@@ -404,7 +404,7 @@ async function run(){
   await frame.locator('#fit').click();
   const atRight=await point('story-end',.98),beforeRootDrag=await skeleton();
   await start('story-open');await move(atRight);
-  assert.match(await preview.textContent(),/移到成片 · 第 3 段/);
+  assert.match(await preview.textContent(),/移到成片 · 插在/);
   const moving=await skeleton();
   assert.notDeepEqual(moving.hub,beforeRootDrag.hub);
   assert.deepEqual(moving.branches,beforeRootDrag.branches);

@@ -189,6 +189,12 @@ async function exercise(page, base) {
   const soundInk=await ink('[data-edge=sound]','.connector-line');
   const firstInk=await ink('[data-story-owner=first]','.story-branch');
   const secondInk=await ink('[data-story-owner=second]','.story-branch');
+  await mouse.click(8,152);
+  await mouse.move(...await headerPoint('opening'));
+  assert.equal(await frame.locator('[data-story-owner=opening]').evaluate(group=>group.classList.contains('story-line-related')),true);
+  assert((await ink('[data-story-owner=second]','.story-branch')).opacity<1,
+    'hover makes another Part’s wiring quieter without selecting a card');
+  await mouse.move(8,152);
   const firstHub = await geometry('first');
   const peer = await node('second').boundingBox();
   const rightOfPeer = await headerPoint('second',.93);
@@ -226,6 +232,30 @@ async function exercise(page, base) {
   await undo();
   assert.deepEqual(await boardState(),initial);
   console.log('Verified live sibling gap, nested landing, Escape, one-step undo and child ownership.');
+
+  const paperBefore=await node('paper').boundingBox(),openingStart=await node('opening').boundingBox();
+  assert.equal(await heading('opening').evaluate(el=>getComputedStyle(el,'::before').content),'none',
+    'a Part title has no automatic numeric prefix');
+  await start('opening');
+  await move(await headerPoint('middle',.48));
+  const middleHeading=await headerPoint('middle',.48);
+  await move(middleHeading);
+  await move([middleHeading[0],middleHeading[1]+20]);
+  assert.match(await preview.innerText(),/放入 展开/,'descending into the existing parent title nests a top-level Part');
+  assert.equal(await guide.isVisible(),false);
+  const paperDragging=await node('paper').boundingBox(),openingDragging=await node('opening').boundingBox();
+  for(const axis of ['x','y'])
+   assert(Math.abs((paperDragging[axis]-paperBefore[axis])-(openingDragging[axis]-openingStart[axis]))<1,
+    'the owned card follows exactly while the Part is held');
+  assert.deepEqual(await boardState(),initial);
+  await mouse.up();
+  state=await boardState();
+  assert.equal(getNode(state,'opening').storyParent,'middle');
+  assert.equal(getNode(state,'paper').storyParent,'opening');
+  assert.deepEqual(getNode(state,'reference'),getNode(initial,'reference'));
+  assert.deepEqual(state.edges,initial.edges);
+  await undo();
+  assert.deepEqual(await boardState(),initial);
 
   const beforeOpening=await headerPoint('opening',.12);
   await start('first');

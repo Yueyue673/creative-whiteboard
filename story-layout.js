@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const gap=16, inset=12, heading=42, maximumDepth=12;
+ const gap=16, inset=12, heading=42, cardBankGap=60, maximumDepth=12;
  const role=node=>node?.type==='frame'&&['part','folder'].includes(node.storyRole)?node.storyRole:null;
  const canOwn=(parent,node)=>role(parent)==='part'?(role(node)==='part'||node.type!=='frame'):
   role(parent)==='folder'&&node.type!=='frame';
@@ -115,7 +115,7 @@
    let columnX=left;
    for(const [i,column] of entry.columns.entries()){
     const channel=column.length>1?12:0,width=entry.widths[i]-channel;
-    let y=railBottom+72;
+    let y=railBottom+cardBankGap;
     for(const card of column)y=placeCard(card,columnX+channel+(width-card.w)/2,y,obstacles);
     columnX+=entry.widths[i]+gap;
    }

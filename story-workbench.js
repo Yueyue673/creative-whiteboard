@@ -143,7 +143,8 @@
  let lastFocus=null,hoverCard=null;
  function showLineFocus(tree){
   const manual=$('edgePaths');
-  const hover=!gesture&&!selected.size&&!edgeId&&tree.parents.has(hoverCard)?hoverCard:null;
+  const hover=!gesture&&!selected.size&&!edgeId&&
+   (tree.parents.has(hoverCard)||isPart(tree.byId.get(hoverCard)))?hoverCard:null;
   if(lastFocus?.tree===tree&&lastFocus.edges===board.edges&&lastFocus.count===manual.childElementCount&&
     lastFocus.first===manual.firstElementChild&&lastFocus.edgeId===edgeId&&lastFocus.hover===hover&&lastFocus.selection.size===selected.size&&
     [...selected].every(id=>lastFocus.selection.has(id)))return;
@@ -180,7 +181,7 @@
  }
  function inspectCard(event){
   const card=event.type==='pointerout'?event.relatedTarget:event.target;
-  const el=card?.closest?.('#nodes>.node:not(.frame)');
+  const el=card?.closest?.('#nodes>.node:not(.frame),#nodes>.node[data-story-role="part"]');
   const id=el?.dataset.id||null;
   if(id===hoverCard)return;
   hoverCard=id;
@@ -213,7 +214,6 @@
     }else excerpt?.remove();
     const socket=el.querySelector(':scope > .port.bottom');
    if(socket)socket.title='拖到空处添加卡，或拖到已有卡连线';
-    if(title)title.dataset.storyNumber=index;
     if(enabled()&&!el.querySelector('.part-edit')){
      const edit=document.createElement('button');edit.type='button';edit.className='part-edit inline-ui';
      edit.setAttribute('aria-label','编辑段落');edit.title='编辑段落';edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 10-10 4 4L9 19l-5 1zM13 7l4 4"/></svg>';
@@ -474,10 +474,10 @@
   const visible=hit(projection||base.boxes);
   const approaching=offer&&g.drop?.intent==='order'&&approachingPocket(offer,point,z);
   if(approaching&&visible?.[0]!==offer.id)return g.drop;
-  if(visible&&z>=.7&&admissible(g,base.byId.get(visible[0]))){
-   const [id,box]=visible,hasParts=base.children.get(id)?.some(isPart);
-   const lower=box.y+Math.min(box.h,whiteboardStoryLayout.heading)*.68;
-   if(!hasParts&&point.y<lower){
+  if(visible&&admissible(g,base.byId.get(visible[0]))){
+   const [id,box]=visible,headerHeight=Math.min(box.h,whiteboardStoryLayout.heading);
+   const lower=box.y+headerHeight*.68;
+   if(point.y<lower){
     if(g.aimFace?.id!==id)g.aimFace={id,x:point.x,y:point.y};
     else{
      g.aimFace.y=Math.min(g.aimFace.y,point.y);
@@ -488,10 +488,18 @@
    const vertical=Math.abs(point.y-aim.y),sideMargin=Math.min(22,box.w*.16);
    // Do not turn the growing preview of an empty Part into a growing hit
    // zone. Its original lower lip and the explicit pocket stay distinct.
-   const faceHeight=Math.min(box.h,base.boxes.get(id).h);
-   const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+faceHeight-lower};
-   if(!hasParts&&vertical*z>=10&&vertical>Math.abs(point.x-aim.x)*.6&&contains(pocket,point)){
-    const drop={parentId:id,index:0,intent:'nest',targetId:id};
+   const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+headerHeight-lower};
+   const originalParent=base.parents.get(g.node.id);
+   const deliberate=g.aimFace?.id===id||z>=.7;
+   const children=(base.children.get(id)||[]).filter(isPart);
+   const verticalIntent=children.length?1.25:.6;
+   if(id!==originalParent&&deliberate&&vertical*z>=Math.min(10,headerHeight*z/4)&&
+      vertical>Math.abs(point.x-aim.x)*verticalIntent&&contains(pocket,point)){
+    const before=children.findIndex(child=>{
+     const b=projection?.get(child.id)||base.boxes.get(child.id);
+     return point.x<b.x+b.w/2;
+    });
+    const drop={parentId:id,index:before<0?children.length:before,intent:'nest',targetId:id};
     g.facePocket={box:pocket,drop};
     return drop;
    }
@@ -728,7 +736,7 @@
    setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base);
   }
   // Pointer motion within one slot only moves the dragged group. A new slot
-  // is what changes the other Parts, their numbering and the insertion frame.
+  // is what changes the other Parts and the insertion frame.
   const {preview}=g;
   const boxes=projection;
   const landing=preview.boxes.get(g.node.id);
@@ -740,12 +748,11 @@
   if(placementChanged)storyCardAppearance(preview);
   showOwnership(g.base,boxes);
   const parent=g.base.byId.get(g.drop?.parentId);
-  const order=preview.numbers.get(g.node.id);
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
   showInsertionGuide(inserting?landing:null);
-  const message=part?(inserting?(parent?'':'移到成片 · 第 '+order+' 段 · ')+g.drop.placement:
-   '放入 '+parent.title+' · '+order):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
+  const message=part?(inserting?(parent?'':'移到成片 · ')+g.drop.placement:
+   '放入 '+parent.title):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   marker.dataset.intent=inserting?'order':'inside';
   setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);
   if(inserting!==g.lastInserting||g.drop?.targetId!==g.lastTarget){
