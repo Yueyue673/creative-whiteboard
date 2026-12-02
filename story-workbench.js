@@ -75,6 +75,9 @@
  // Parts had interactive links. Only an authored relationship goes in edges.
  let connectorBoard=null,implicitEdges=new Map(),ownedRoutes=new Map(),branchCards=new Map();
  const pairKey=(owner,child)=>JSON.stringify([owner,child]);
+ const usesPartOutlet=(edge,owner,child)=>
+  (edge.from===owner&&edge.to===child&&edge.fromSide==='bottom')||
+  (edge.to===owner&&edge.from===child&&edge.toSide==='bottom');
  function implicitConnector(id){return connectorBoard===board?implicitEdges.get(id):null}
  function ownedConnectorRoute(id){return connectorBoard===board?ownedRoutes.get(id):null}
  function nameImplicitConnector(edge,label){
@@ -120,8 +123,8 @@
   const authored=new Map(),ids=new Set();
   for(const edge of board.edges){
    ids.add(edge.id);
-   const forward=result.parents.get(edge.to)===edge.from&&edge.fromSide==='bottom';
-   const reverse=result.parents.get(edge.from)===edge.to&&edge.toSide==='bottom';
+   const forward=result.parents.get(edge.to)===edge.from&&usesPartOutlet(edge,edge.from,edge.to);
+   const reverse=result.parents.get(edge.from)===edge.to&&usesPartOutlet(edge,edge.to,edge.from);
    if(!forward&&!reverse)continue;
    const key=forward?pairKey(edge.from,edge.to):pairKey(edge.to,edge.from);
    if(!authored.has(key))authored.set(key,[]);
@@ -131,10 +134,11 @@
   const looseBoxes=[...result.byId.values()].filter(node=>!isPart(node)&&!result.parents.has(node.id))
    .map(node=>boxes.get(node.id)||node);
   const visible=(owner,child)=>child.storyHiddenOutlet!==owner||authored.has(pairKey(owner,child.id));
-  for(const {id,source,joint,bank,rails,targets} of branches(result,boxes,gesture?.ids,visible)){
+  for(const {id,source,joint,bank,cardCount,rails,targets} of branches(result,boxes,gesture?.ids,visible)){
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
+   group.classList.toggle('story-card-bank',cardCount>1);
    if(bank)paintBank(group,bank,looseBoxes);
    else group.querySelectorAll('.story-bank,.story-bank-mask').forEach(el=>el.remove());
    const structure=hierarchy(result,id,boxes,gesture?.ids);
@@ -251,7 +255,7 @@
    const node=result.byId.get(el.dataset.id);
    el.classList.toggle('story-auto',auto(node));
    el.classList.toggle('story-card',typeof node?.storyFit==='boolean'&&['note','image'].includes(node.type));
-   el.classList.toggle('story-owned-card',el.classList.contains('story-card')&&result.parents.has(el.dataset.id));
+   el.classList.toggle('story-owned-card',!kind&&result.parents.has(el.dataset.id));
    const shortTitle=node?.type==='note'&&node.storyFit&&/^\S{1,4}$/u.test(node.title?.trim()||'');
    el.classList.toggle('story-word',Boolean(shortTitle&&!node.image&&!node.images?.length&&
     ![node.body,node.annotation,node.userText,node.url].some(value=>value?.trim())));
@@ -263,6 +267,13 @@
     el.style.setProperty('--story-depth',depth);
     el.classList.toggle('story-root',depth===1);
     el.classList.toggle('story-depth-even',depth%2===0);
+    el.classList.toggle('story-has-children',Boolean(result.children.get(el.dataset.id)?.some(isPart)));
+    if(title&&!title.firstElementChild){
+     const tab=document.createElement('span');
+     tab.className='story-part-tab';
+     tab.append(...title.childNodes);
+     title.append(tab);
+    }
     let excerpt=el.querySelector('.part-excerpt');
     if(node.body?.trim()){
      if(!excerpt){excerpt=document.createElement('p');excerpt.className='part-excerpt';title?.after(excerpt)}
@@ -1075,8 +1086,7 @@
    if(!same){
     undoPoint();
     if(isPart(node)&&!board.storyOrigin)board.storyOrigin=g.origin;
-     if(parentId!==oldParent)delete node.storyHiddenOutlet;
-     if(parentId)node.storyParent=parentId;else delete node.storyParent;
+    updateStoryParent(node,g.base,oldParent,parentId);
     if(managed){
      peers.forEach((peer,i)=>{peer.storyOrder=i});
      if(!role(node)&&node.storyFit!==false&&['note','image'].includes(node.type))node.storyFit=true;
@@ -1096,6 +1106,17 @@
    }else lastPartTap=tap;
   }else lastPartTap=null;
  };
+
+ function updateStoryParent(node,tree,oldParent,parentId){
+  if(oldParent!==parentId){
+   delete node.storyHiddenOutlet;
+   if(isPart(tree.byId.get(oldParent))){
+    const edges=board.edges.filter(edge=>!usesPartOutlet(edge,oldParent,node.id));
+    if(edges.length!==board.edges.length)board.edges=edges;
+   }
+  }
+  if(parentId)node.storyParent=parentId;else delete node.storyParent;
+ }
 
  const previousGroup=groupOf;
  groupOf=function(n,candidates=board.nodes){
@@ -1201,7 +1222,7 @@
   const {tree,anchor}=row;
   undoPoint();
   if(!board.storyOrigin)board.storyOrigin=origin();
-  if(parentId)anchor.storyParent=parentId;else delete anchor.storyParent;
+  updateStoryParent(anchor,tree,row.parentId,parentId);
   sequence(tree,anchor,parentId,index).forEach((part,i)=>{part.storyOrder=i});
   selectNode(anchor.id);
   revealPart(anchor,neighbor);
@@ -1461,6 +1482,7 @@
   if(surface?.closest('#canvas')!==canvas||surface.closest('button,details,.inline-ui,.node'))return null;
   const part=board.nodes.find(n=>n.id===g.id);
   if(!isPart(part))return null;
+  if(snap&&Math.hypot(point.x-snap.point.x,point.y-snap.point.y)*view().z<=8)return null;
   if(point.x>=part.x&&point.x<=part.x+part.w&&point.y>g.start.y)return 'owned';
   return snap?null:'menu';
  }

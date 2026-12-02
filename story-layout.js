@@ -196,7 +196,7 @@
     const left=Math.min(...taps),right=Math.max(...taps),entry=Math.max(left,Math.min(right,joint.x));
     rails.unshift(fanPath(joint,entry,distributionY)+' M '+left+' '+distributionY+' H '+right);
    }
-   groups.push({id,source,joint,bank,rails,targets});
+   groups.push({id,source,joint,bank,cardCount:cardBoxes.size,rails,targets});
   }
   return groups;
  }

@@ -55,9 +55,16 @@ async function run(){
   await savedWindow.close();
   await theme('archive-paper');
   const paper=frame.locator('[data-id="given-part"].story-root > .inner');
-  const outline=await paper.evaluate(el=>['::before','::after'].map(layer=>getComputedStyle(el,layer).clipPath));
-  assert.match(outline[0],/^(shape|polygon)\(/);
-  assert.equal(outline[1],outline[0],'the ink contour and the paper share one continuous silhouette');
+  const folio=await paper.evaluate(el=>{
+   const tab=el.querySelector('.story-part-tab'),style=getComputedStyle(tab),panel=getComputedStyle(el,'::before');
+   const label=tab.getBoundingClientRect(),frame=el.getBoundingClientRect();
+   return {shape:style.clipPath,ink:style.color,tab:style.backgroundColor,panel:panel.backgroundColor,
+    overlaps:label.bottom>frame.top+parseFloat(panel.top),compact:label.width<frame.width};
+  });
+  assert.match(folio.shape,/^(shape|polygon)\(/);
+  assert.notEqual(folio.ink,folio.tab);
+  assert.notEqual(folio.tab,folio.panel);
+  assert(folio.overlaps&&folio.compact,'the cut label overlaps the folio and leaves the rest of its width clear');
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);

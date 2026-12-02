@@ -26,7 +26,8 @@
 #nodes>.node.object-resizable>.object-handle:is(.handle-w,.handle-e){left:0;top:0;height:100%!important;transform:translateX(-50%);z-index:14}#nodes>.node.object-resizable>.object-handle.handle-e{left:100%}
 #nodes>.node.object-resizable>.object-handle:is(.handle-n,.handle-s,.handle-w,.handle-e)::before{display:none}#nodes>.node.object-resizable>.port{z-index:17}
 #nodes>.node.object-resizable:has(>.inner.live-layout)>.object-handle:is(.handle-n,.handle-s,.handle-w,.handle-e){display:none!important}
-.node.object-resizable>.port{display:none}.node.object-resizable.active>.port{display:block}
+.node.object-resizable>.port{display:none}
+.node.object-resizable.active>.port,.node.object-resizable>.port.connector-snap{display:block}
 @media(hover:hover) and (pointer:fine){
  #nodes>.object-resizable:not(.drawing-outline):hover>:is(.object-handle,.port){display:block}
  #nodes>.object-resizable>.object-handle:focus-visible{display:block;opacity:1}

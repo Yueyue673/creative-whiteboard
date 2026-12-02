@@ -108,6 +108,7 @@ async function exercise(browser,base,sample){
   assert.equal(withCard.edges.length,baseline.edges.length+2,'an owned card does not add an independent hand-drawn reference');
   const caption='吹起纸角';
   await rename(owned(card),caption);
+  const crossCard=await link('reference','bottom',card,'right');
   await save();
   frame=await open();
   await frame.locator('.story-hub').first().waitFor({state:'visible'});
@@ -119,6 +120,43 @@ async function exercise(browser,base,sample){
   for(const name of [caption,'先听见风','回到街声']){
     assert.equal(await frame.locator('svg text').filter({hasText:name}).count(),1);
   }
+  await frame.locator('#fit').click();
+  const detach=async()=>{
+    const b=await node(card).boundingBox(),area=await frame.locator('#canvas').boundingBox();
+    await page.mouse.move(b.x+4,b.y+5);
+    await page.mouse.down();
+    await page.mouse.move(area.x+34,area.y+area.height-80,{steps:16});
+    assert.equal(await frame.evaluate(()=>gesture?.type),'story');
+    assert.equal(await frame.evaluate(()=>gesture.drop?.parentId??null),null);
+  };
+  await detach();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await state(),loaded);
+  await detach();
+  await page.mouse.up();
+  const detached=await state();
+  assert.equal(get(detached,card).storyParent??null,null);
+  assert.deepEqual(detached.edges,loaded.edges.filter(edge=>edge.id!==savedBranch.id));
+  assert.equal(detached.edges.find(edge=>edge.id===crossCard).to,card);
+  assert.equal(await normal(savedBranch.id).count(),0);
+  assert.equal(await owned(card).count(),0);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await state(),loaded);
+  assert.equal(await normal(savedBranch.id).count(),1);
+  const paper=await node(card).boundingBox(),newOwner=await node('ending').boundingBox();
+  await page.mouse.move(paper.x+4,paper.y+5);
+  await page.mouse.down();
+  await page.mouse.move(newOwner.x+newOwner.width*.38,newOwner.y+newOwner.height*.45,{steps:17});
+  assert.equal(await frame.evaluate(()=>gesture.drop?.parentId),'ending');
+  await page.mouse.up();
+  const adopted=await state();
+  assert.equal(get(adopted,card).storyParent,'ending');
+  assert.deepEqual(adopted.edges,detached.edges);
+  assert.equal(await frame.locator('[data-story-owner=ending] .story-branch[data-story-card="'+card+'"]').count(),1);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await state(),loaded);
+
   await page.mouse.click(...await pickup(normal(savedBranch.id)));
   assert(await selectedAction(frame).isVisible());
   await page.keyboard.press('Delete');
@@ -152,7 +190,47 @@ async function exercise(browser,base,sample){
   assert.equal(await normal(savedBranch.id).count(),1);
   assert.equal(await frame.locator('svg text').filter({hasText:caption}).count(),1);
   assert.deepEqual(errors,[]);
-  console.log('Verified both note/socket directions, actual SVG hit testing, single-click selection, double-click naming, reopening, branch deletion without changing ownership, group movement and undo.');
+  console.log('Verified both note/socket directions, line hit testing and naming, reopening, detach and undo, branch deletion without changing ownership, and group movement.');
+}
+
+async function exerciseKinds(browser,base,sample){
+  const page=await browser.newPage({viewport:{width:1320,height:840},reducedMotion:'reduce'});
+  const baseNode={x:0,y:250,w:148,h:100,title:'素材',color:'#f7f1df'};
+  const nodes=[
+    {...baseNode,id:'part',type:'frame',storyRole:'part',title:'镜头',y:0},
+    {...baseNode,id:'note',type:'note',body:'进门后抬手'},
+    {...baseNode,id:'image',type:'image',x:186,image:sample.nodes.find(node=>node.type==='image').image},
+    {...baseNode,id:'table',type:'table',x:372,columns:['镜号'],rows:[['01']]},
+    {...baseNode,id:'folder',type:'frame',x:558,storyRole:'folder'},
+    {...baseNode,id:'shape',type:'note',x:744,canvasObject:{kind:'rect',fill:'none',weight:2,
+      strokeMode:'uniform',points:[[0,0],[100,100]]}},
+  ];
+  const fixture=await fetch(base+'/api/boards/kinds',{method:'PUT',
+    headers:{'Content-Type':'application/json','If-Match':'new'},
+    body:JSON.stringify({...sample,name:'节点接头',nodes,edges:[],storyOrigin:{x:0,y:0}})});
+  assert.equal(fixture.status,200);
+  await page.goto(base+'/?board=kinds');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='kinds'&&!pane(current()).state().loading);
+  const frame=await(await(await page.evaluateHandle(()=>frames.get(current().id))).asElement()).contentFrame();
+  await frame.locator('#fit').click();
+  assert(await frame.locator('[data-id=shape].drawing-outline').count());
+  for(const {id} of nodes.slice(1)){
+    const source=await frame.locator('[data-id=part] > .port.bottom').boundingBox();
+    const target=await frame.locator('#nodes > [data-id="'+id+'"]').boundingBox();
+    assert(source&&target);
+    await page.mouse.move(source.x+source.width/2,source.y+source.height/2);
+    await page.mouse.down();
+    await page.mouse.move(target.x+target.width/2,target.y+1,{steps:15});
+    const port=frame.locator('[data-id="'+id+'"] > .port.top.connector-snap');
+    assert.equal(await port.count(),1,'top port snapped for '+id);
+    assert(await port.isVisible(),'active target port is visible for '+id);
+    await page.mouse.up();
+    assert.deepEqual(await frame.evaluate(()=>[board.edges.at(-1)?.from,board.edges.at(-1)?.to]),['part',id]);
+  }
+  assert.equal(await frame.evaluate(()=>board.nodes.length),nodes.length);
+  assert.equal(await frame.evaluate(()=>board.edges.length),nodes.length-1);
+  await page.close();
+  console.log('Verified one Part outlet gesture across note, image, table, folder and outline, including visible snap ports.');
 }
 
 async function run(){
@@ -172,6 +250,7 @@ async function run(){
     assert.equal(response.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
     await exercise(browser,base,sample);
+    await exerciseKinds(browser,base,sample);
   }finally{
     if(browser)await browser.close();
     if(server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}

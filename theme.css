@@ -488,10 +488,10 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  background:transparent;border-radius:2px;box-shadow:none
 }
 :root[data-appearance="archive-paper"] #nodes>.node.story-root{
- --folio-stock:var(--archive-stock);--folio-tab:var(--archive-ink)
+ --folio-stock:#eee6d4;--folio-tab:#343d33;--folio-tab-ink:#fff8e7
 }
 :root[data-appearance="archive-paper"] #nodes>.node.story-depth-even[data-story-role="part"]{
- --folio-stock:#cbd8d4
+ --folio-stock:#e1e8df
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]{
  --folio-stock:#d7c3a1;--folio-tab:#735538
@@ -509,43 +509,59 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  clip-path:var(--archive-shoulder);background:var(--folio-tab);color:var(--archive-paper);
  font:600 16px/24px var(--archive-display)
 }
-/* The tab and its contents share one sheet, even when the Part has children. */
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner{
- --tab-end:clamp(42px,44%,91px);
- --part-outline:polygon(0 3px,3px 0,var(--tab-end) 0,calc(var(--tab-end) + 6px) 5px,
-  calc(100% - 3px) 5px,100% 8px,100% calc(100% - 3px),calc(100% - 3px) 100%,3px 100%,0 calc(100% - 3px));
+ --folio-body:color-mix(in srgb,var(--folio-stock) 35%,#faf6ec);
+ --folio-line:#9e9e89;
  isolation:isolate
 }
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner::before,
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner::after{
- content:"";position:absolute;pointer-events:none;clip-path:var(--part-outline);border:0;border-radius:0;box-shadow:none
+:root[data-appearance="archive-paper"] #nodes>.node.story-has-children[data-story-role="part"]>.inner{
+ --folio-body:color-mix(in srgb,var(--folio-stock) 33%,transparent);--folio-line:#a9a994
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner::before{
- z-index:-2;inset:-1px;background:var(--archive-rule)
+ z-index:-1;inset:13px -1px -1px;background:var(--folio-body);border:1px solid var(--folio-line);
+ border-radius:3px 5px 4px 4px;box-shadow:inset 0 1px #fff8
 }
 :root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]:not(.story-drop-target){outline:none}
 :root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]::before{content:none}
-:root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]>.inner::before{
- background:var(--archive-guide)
+:root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]>.inner{
+ --folio-line:var(--archive-guide)
 }
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner::after{
- z-index:-1;inset:0;background:var(--archive-grain),color-mix(in srgb,var(--folio-stock) 55%,var(--archive-paper))
-}
-:root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]>.inner::after{inset:1px}
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3{
- width:100%;clip-path:none;background:none;color:var(--archive-ink);
- font:500 16px/24px var(--archive-display);padding:7px 15px 3px 11px
+ width:100%;clip-path:none;background:none;color:var(--archive-ink);height:37px;padding:0;
+ font:600 17px/31px "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.012em
 }
 :root[data-appearance="archive-paper"] #nodes>.node.story-root[data-story-role="part"]>.inner h3{
- font-weight:650
+ font-size:18px;font-weight:650
 }
-:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3::before{
- display:inline-block;vertical-align:1px;color:#636250;opacity:1;border-right:1px solid #999a86;
- font:500 12px/1 var(--archive-mono);font-variant-numeric:tabular-nums;padding-right:7px;margin-right:8px
+:root[data-appearance="archive-paper"] .story-part-tab{
+ display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:top;
+ padding-inline:12px 29px;clip-path:var(--archive-shoulder);
+ background:var(--archive-grain),var(--folio-stock);color:var(--archive-ink)
+}
+:root[data-appearance="archive-paper"] .story-root .story-part-tab{
+ background-color:var(--folio-tab);color:var(--folio-tab-ink)
+}
+:root[data-appearance="archive-paper"] #nodes>.node:is(.active,.story-ancestor,.story-inspected-owner) .story-part-tab{
+ background-color:var(--archive-guide);color:var(--archive-paper)
+}
+:root[data-appearance="archive-paper"] #nodes>.node:is(.story-ancestor,.story-inspected-owner)>.inner h3{
+ text-decoration:none
 }
 :root[data-appearance="archive-paper"] #nodes>.node:is(.paper-card,.story-card.image){
  border-color:var(--paper-edge,#837e70);border-radius:2px;
  box-shadow:inset 0 1px #ffffff59,0 1px 1px #252d231f,1px 3px 0 -1px #f3f1e6,1px 3px 0 #535a483b,0 5px 9px -5px #222b2150
+}
+:root[data-appearance="archive-paper"] body #nodes>.node.story-card:not(.theme-surface){
+ border-color:color-mix(in srgb,var(--paper-edge,#837e70) 67%,transparent);
+ box-shadow:0 2px 4px #3e36211a
+}
+:root[data-appearance="archive-paper"] #links .story-ownership-lines .story-bank{fill:none;stroke:none}
+:root[data-appearance="archive-paper"] #links .story-ownership-lines .story-card-bank>.story-bank{
+ fill:color-mix(in srgb,var(--archive-stock) 22%,transparent)
+}
+:root[data-appearance="archive-paper"] #links .story-ownership-lines .story-line-related>.story-bank{
+ fill:color-mix(in srgb,var(--archive-guide) 7%,transparent);
+ stroke:color-mix(in srgb,var(--archive-guide) 44%,transparent)
 }
 /* Print the rule on the slip, not over the authored text or artwork. */
 :root[data-appearance="archive-paper"] #nodes>.story-card.note .edit-scroll{
@@ -568,14 +584,14 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  border-radius:0;outline:1px solid var(--paper-edge);outline-offset:-1px
 }
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll{
- background:linear-gradient(90deg,transparent 5px,var(--paper-edge) 5px 6px,transparent 6px)
+ background:var(--archive-grain)
 }
 /* The photograph and caption keep their order when the editor opens. */
 :root[data-appearance="archive-paper"] #nodes>.story-card.image.story-auto .content-image{
  scrollbar-gutter:auto
 }
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .content-image>.single-image{
- order:-1;outline:3px solid #373c32;background:#373c32
+ order:-1;background:#373c32
 }
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .content-image:has(>.single-image)>textarea:first-of-type{
  font-family:var(--archive-display);background:repeating-linear-gradient(90deg,var(--paper-edge) 0 2px,transparent 2px 4px) left bottom 4px/100% 1px no-repeat
@@ -604,6 +620,9 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 @media(prefers-reduced-motion:no-preference){
  :root[data-appearance="archive-paper"] :is(.tab,button,summary):not(:disabled){
   transition:background-color 140ms var(--archive-ease),color 140ms var(--archive-ease),border-color 140ms var(--archive-ease)
+ }
+ :root[data-appearance="archive-paper"] .story-part-tab{
+  transition:background-color 140ms var(--archive-ease),color 140ms var(--archive-ease)
  }
  :root[data-appearance="archive-paper"] :is(.story-tools[open] .story-tool-list,#storyScripts:not([hidden]),#boardPicker[open],#appearanceDialog[open]){
   animation:archive-surface-enter 170ms var(--archive-ease) both
@@ -675,21 +694,13 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
    line to calc(100% - 20px) 0,curve to calc(100% - 15px) 3px with calc(100% - 17px) 0,
    line to calc(100% - 5px) calc(100% - 3px),curve to 100% 100% with calc(100% - 3px) 100%,close)
  }
- :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner{
-  --part-outline:shape(from 0 calc(100% - 3px),line to 0 3px,curve to 3px 0 with 0 0,
-   line to var(--tab-end) 0,curve to calc(var(--tab-end) + 4px) 2.5px with calc(var(--tab-end) + 2px) 0,
-   curve to calc(var(--tab-end) + 9px) 5px with calc(var(--tab-end) + 6px) 5px,
-   line to calc(100% - 3px) 5px,curve to 100% 8px with 100% 5px,
-   line to 100% calc(100% - 3px),curve to calc(100% - 3px) 100% with 100% 100%,
-   line to 3px 100%,curve to 0 calc(100% - 3px) with 0 100%,close)
- }
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]>.inner h3{
  padding-inline-end:24px;background-image:var(--archive-grain)
 }
 .relation-caption-paper{display:none;pointer-events:none}
 :root[data-appearance="archive-paper"] #links .relation-caption-paper{
- display:inline;fill:var(--ui-panel);stroke:var(--archive-edge);stroke-width:.7px
+ display:inline;fill:var(--ui-panel);stroke:none
 }
 :root[data-appearance="archive-paper"] #links .connector text{fill:var(--ui-text);stroke:none}
 :root[data-appearance="archive-paper"] #links .connector.selected .relation-caption-paper{fill:var(--ui-selected);stroke:var(--archive-guide)}
