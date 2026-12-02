@@ -150,7 +150,7 @@ async function run(){
   const live=await frame.evaluate(()=>[...document.querySelectorAll('[data-story-role=part]')].every(el=>{
    const group=[...document.querySelectorAll('[data-story-owner]')].find(g=>g.dataset.storyOwner===el.dataset.id);
    return group?.querySelector('.story-stem')&&group.querySelector('.story-hub')&&
-    [...group.querySelectorAll('path')].every(p=>getComputedStyle(p).strokeDasharray==='none');
+    [...group.querySelectorAll('.story-stem,.story-trunk,.story-branch')].every(p=>getComputedStyle(p).strokeDasharray==='none');
   }));
   assert(live,'empty, nested and occupied Parts share the same solid outlet');
   const mouse=page.mouse;

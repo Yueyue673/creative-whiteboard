@@ -490,6 +490,9 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #nodes>.node.story-root{
  --folio-stock:var(--archive-stock);--folio-tab:var(--archive-ink)
 }
+:root[data-appearance="archive-paper"] #nodes>.node.story-depth-even[data-story-role="part"]{
+ --folio-stock:#cbd8d4
+}
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]{
  --folio-stock:#d7c3a1;--folio-tab:#735538
 }
@@ -532,6 +535,9 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3{
  width:100%;clip-path:none;background:none;color:var(--archive-ink);
  font:500 16px/24px var(--archive-display);padding:7px 15px 3px 11px
+}
+:root[data-appearance="archive-paper"] #nodes>.node.story-root[data-story-role="part"]>.inner h3{
+ font-weight:650
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]>.inner h3::before{
  display:inline-block;vertical-align:1px;color:#636250;opacity:1;border-right:1px solid #999a86;

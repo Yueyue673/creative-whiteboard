@@ -108,6 +108,97 @@ async function exercise(page, base) {
   console.log('Verified stacked card banks, child reordering, moving an existing Part in and out, parent growth, and save.');
 }
 
+async function exerciseTree(page,base){
+  await page.goto(base+'/?board=tree');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='tree'&&!pane(current()).state().loading);
+  const frame=await (await (await page.evaluateHandle(()=>frames.get(current().id))).asElement()).contentFrame();
+  const node=id=>frame.locator('#nodes > [data-id="'+id+'"]');
+  const fit=()=>frame.locator('#fit').click();
+  const read=()=>frame.evaluate(()=>{
+    const layout=whiteboardStoryLayout.layout(board.nodes,board.storyOrigin,()=>0);
+    return {nodes:clone(board.nodes),edges:clone(board.edges),axes:[...layout.childAxes]};
+  });
+  const find=(s,id)=>s.nodes.find(n=>n.id===id);
+  const head=async(id,fraction=.5)=>{
+    const rect=await node(id).locator('h3').boundingBox();
+    assert(rect);
+    return [rect.x+rect.width*fraction,rect.y+rect.height*.5];
+  };
+  const move=point=>page.mouse.move(...point,{steps:12});
+  const undo=()=>page.keyboard.press('Control+z');
+  await node('portrait').locator('img').first().evaluate(img=>img.decode());
+  await fit();
+  const initial=await read();
+  assert.equal(new Map(initial.axes).get('middle'),'x');
+  assert.equal(new Map(initial.axes).get('first'),'x');
+  assert.equal(new Map(initial.axes).get('meter-close'),'x');
+  for(const [parent,left,right] of [['middle','first','second'],['first','meter-close','meter-proof'],
+    ['meter-close','meter-number','meter-cut']]){
+    const a=find(initial,left),b=find(initial,right),outer=find(initial,parent);
+    assert.equal(a.y,b.y);
+    assert(a.x+a.w<b.x&&b.x+b.w<=outer.x+outer.w&&a.y>outer.y);
+    assert.equal(await frame.locator('[data-story-owner="'+parent+'"] .story-hierarchy').count(),1);
+  }
+  assert.equal(find(initial,'meter-take').storyParent,'meter-number');
+  assert(find(initial,'meter-take').y+find(initial,'meter-take').h<find(initial,'first').y+find(initial,'first').h);
+  if(process.env.STORY_TREE_PROOF) await page.screenshot({path:process.env.STORY_TREE_PROOF});
+
+  await move(await head('meter-number',.4));
+  const pathFor=id=>frame.locator('[data-story-owner="'+id+'"] > .story-hierarchy-trail');
+  for(const id of ['middle','first','meter-close'])assert(await pathFor(id).isVisible());
+  assert.equal(await pathFor('second').count(),0);
+  assert.notEqual(await pathFor('meter-close').getAttribute('d'),
+    await frame.locator('[data-story-owner=meter-close] > .story-hierarchy').getAttribute('d'));
+  assert.equal(new Set(await Promise.all(['first','meter-close'].map(id=>
+    node(id).evaluate(el=>getComputedStyle(el).getPropertyValue('--folio-stock'))))).size,2);
+
+  const manual=frame.locator('#edgePaths > [data-edge=echo]');
+  const owned=frame.locator('.story-branch[data-story-card=meter-take]');
+  assert(await manual.locator('.connector-line').evaluate(path=>{
+    const title=document.querySelector('#nodes>[data-id=middle]');
+    const end=path.getTotalLength(),top=title.getBoundingClientRect().top;
+    return path.getPointAtLength(end/2).matrixTransform(path.getScreenCTM()).y<top;
+  }),'the cross-group relation clears the intervening Part titles');
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'隐藏手动连线',exact:true}).click();
+  assert.equal(await manual.isVisible(),false);
+  assert.equal(await owned.evaluate(el=>getComputedStyle(el.closest('.connector')).display),'inline');
+  assert.deepEqual((await read()).edges,initial.edges);
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'显示手动连线',exact:true}).click();
+  assert(await manual.isVisible());
+
+  await page.mouse.click(...await head('first',.38));
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'子 Part 纵向堆叠',exact:true}).click();
+  let current=await read();
+  assert.equal(find(current,'first').storyChildLayout,'stack');
+  assert(find(current,'meter-proof').y>find(current,'meter-close').y+find(current,'meter-close').h);
+  assert.deepEqual(current.edges,initial.edges);
+  assert(await frame.evaluate(()=>persist()));
+  const saved=await(await fetch(base+'/api/boards/tree')).json();
+  assert.equal(find(saved,'first').storyChildLayout,'stack');
+  await undo();
+  assert.deepEqual((await read()).nodes,initial.nodes);
+
+  await fit();
+  const landing=await node('meter-proof').boundingBox();
+  await move(await head('meter-close',.34));await page.mouse.down();
+  await move([landing.x+landing.width*.9,landing.y+Math.min(12,landing.height/2)]);
+  const indicator=await frame.locator('.story-insert-guide').boundingBox();
+  assert(indicator&&indicator.height>indicator.width,'sideways order shows a vertical insertion guide');
+  await page.mouse.up();
+  current=await read();
+  assert.equal(find(current,'meter-close').storyParent,'first');
+  assert(find(current,'meter-close').x>find(current,'meter-proof').x);
+  assert.equal(find(current,'meter-number').storyParent,'meter-close');
+  assert.equal(find(current,'meter-take').storyParent,'meter-number');
+  assert.deepEqual(current.edges,initial.edges);
+  await undo();
+  assert.deepEqual((await read()).nodes,initial.nodes);
+  console.log('Verified a four-level fan, ancestry focus, independent manual wire visibility, persistent stack mode, and subtree drag.');
+}
+
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-vertical-'));
   const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
@@ -123,9 +214,13 @@ async function run(){
     const sample=await fs.readFile(path.join(root,'examples/return-keys-story.json'),'utf8');
     const response=await fetch(base+'/api/boards/keys',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:sample});
     assert.equal(response.status,200);
+    const tree=await fs.readFile(path.join(root,'examples/return-keys-tree.json'),'utf8');
+    const treeResponse=await fetch(base+'/api/boards/tree',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:tree});
+    assert.equal(treeResponse.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
     const page=await browser.newPage({viewport:{width:1360,height:900},reducedMotion:'reduce'});
     await exercise(page,base);
+    await exerciseTree(page,base);
   }finally{
     if(browser)await browser.close();
     if(server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}

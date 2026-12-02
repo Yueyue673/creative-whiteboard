@@ -36,6 +36,7 @@
 
  function layout(nodes,origin,titleWidth){
   const tree=ownership(nodes),boxes=new Map(),numbers=new Map(),columnsByOwner=new Map(),extentByPart=new Map();
+  const childAxes=new Map(),headerByPart=new Map();
   const maxWidth=items=>items.reduce((w,item)=>Math.max(w,item.w),0);
 
   function part(node,nested=false){
@@ -43,6 +44,9 @@
    const cards=children.filter(child=>!role(child));
    const parts=children.filter(child=>role(child)).map(child=>part(child,true));
    const hasText=Boolean(node.body?.trim()),header=heading+(hasText?48:0);
+   const spread=parts.length>1&&(node.storyChildLayout==='branch'||nested&&node.storyChildLayout!=='stack');
+   childAxes.set(node.id,spread?'x':'y');
+   headerByPart.set(node.id,header);
    // A small fan opens under the socket. Large banks wrap into columns
    // with a clear channel for the second and subsequent cards.
    const count=Math.min(cards.length,Math.max(4,Math.ceil(Math.sqrt(cards.length))));
@@ -52,8 +56,9 @@
    const bank=widths.reduce((total,w)=>total+w,Math.max(0,count-1)*gap);
    columnsByOwner.set(node.id,columns);
 
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?112:156,Math.max(bank,maxWidth(parts))+2*inset);
-   return {node,parts,columns,widths,bank,w,header};
+   const childWidth=spread?parts.reduce((sum,child)=>sum+child.w,gap*(parts.length-1)):maxWidth(parts);
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?112:156,Math.max(bank,childWidth)+2*inset);
+   return {node,parts,columns,widths,bank,w,header,spread,childWidth};
   }
 
   function placeCard(card,x,y,obstacles){
@@ -77,7 +82,15 @@
    const {id}=entry.node;
    numbers.set(id,number);
    let bottom=y+entry.header;
-   if(entry.parts.length){
+   if(entry.spread){
+    let childX=x+(entry.w-entry.childWidth)/2;
+    const rowY=bottom+24;
+    for(const [index,child] of entry.parts.entries()){
+     bottom=Math.max(bottom,placePart(child,childX,rowY,number+'.'+(index+1)));
+     childX+=child.w+gap;
+    }
+    bottom+=inset;
+   }else if(entry.parts.length){
     bottom+=inset;
     for(const [index,child] of entry.parts.entries()){
      bottom=placePart(child,x+inset,bottom,number+'.'+(index+1))+gap;
@@ -102,7 +115,7 @@
    placePart(root,x,origin.y,String(index+1));
    x+=root.w+gap;
   }
-  return {...tree,boxes,numbers,columnsByOwner,extentByPart};
+  return {...tree,boxes,numbers,columnsByOwner,extentByPart,childAxes,headerByPart};
  }
 
  function descendants(tree,id){
@@ -156,7 +169,7 @@
     bank=rect(left,top,right-left,bottom-top);
    }
    const taps=[];
-   const distributionY=bank&&columns.some(column=>column.length>1)?bank.y+6:null;
+   const distributionY=bank&&(columns.length>1||columns[0]?.length>1)?bank.y+6:null;
    for(const column of columns){
     const cards=column.filter(node=>cardBoxes.has(node.id)&&(!visible||visible(id,node)))
      .map(node=>({id:node.id,box:cardBoxes.get(node.id)}));
@@ -188,5 +201,25 @@
   return groups;
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,outlet,outletDrop,stemLength,heading,maximumDepth};
+ function hierarchy(tree,id,boxes,moving,endpoints){
+  const parent=boxes.get(id);
+  const children=(tree.children.get(id)||[]).filter(node=>role(node)==='part'&&moving?.has(node.id)===moving?.has(id)&&
+   (!endpoints||endpoints.has(node.id)))
+   .map(node=>boxes.get(node.id)).filter(Boolean);
+  if(!parent||!children.length)return '';
+  const headerBottom=parent.y+tree.headerByPart.get(id);
+  const point=(x,y)=>x+' '+y;
+  if(tree.childAxes.get(id)==='x'){
+   const centers=children.map(child=>child.x+child.w/2),center=parent.x+parent.w/2,busY=headerBottom+12;
+   return 'M '+point(center,headerBottom)+' V '+busY+
+    ' M '+point(Math.min(center,...centers),busY)+' H '+Math.max(center,...centers)+
+    children.map((child,i)=>' M '+point(centers[i],busY)+' V '+child.y).join('');
+  }
+  const spine=parent.x+inset/2;
+  const joins=children.map(child=>child.y+heading/2);
+  return 'M '+point(spine,headerBottom)+' V '+Math.max(...joins)+
+   children.map((child,i)=>' M '+point(spine,joins[i])+' H '+child.x).join('');
+ }
+
+ window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,hierarchy,outlet,outletDrop,stemLength,heading,maximumDepth};
 })();

@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,stemLength,maximumDepth}=whiteboardStoryLayout;
+ const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,hierarchy,stemLength,maximumDepth}=whiteboardStoryLayout;
  const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
@@ -70,7 +70,7 @@
   }
   if(path.getAttribute('d')!==value)path.setAttribute('d',value);
  }
- let paintedTree=null;
+ let paintedTree=null,paintedBoxes=null;
  // Ownership supplies a visible default wire even on boards saved before
  // Parts had interactive links. Only an authored relationship goes in edges.
  let connectorBoard=null,implicitEdges=new Map(),ownedRoutes=new Map(),branchCards=new Map();
@@ -114,7 +114,7 @@
    'M '+(box.x-6)+' '+(box.y-6)+' h '+(box.w+12)+' v '+(box.h+12)+' h '+(-box.w-12)+' Z').join(' '));
  }
  function showOwnership(result,boxes=result.boxes){
-  paintedTree=result;
+  paintedTree=result;paintedBoxes=boxes;lastFocus=null;
   const previous=connectorBoard===board?implicitEdges:new Map();
   connectorBoard=board;implicitEdges=new Map();ownedRoutes=new Map();branchCards=new Map();
   const authored=new Map(),ids=new Set();
@@ -137,6 +137,9 @@
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    if(bank)paintBank(group,bank,looseBoxes);
    else group.querySelectorAll('.story-bank,.story-bank-mask').forEach(el=>el.remove());
+   const structure=hierarchy(result,id,boxes,gesture?.ids);
+   if(structure)ownershipPath(group,'story-hierarchy',structure);
+   else group.querySelector('.story-hierarchy')?.remove();
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
    if(rails.length)ownershipPath(group,'story-trunk',rails.join(' '));
    else group.querySelector('.story-trunk')?.remove();
@@ -171,7 +174,7 @@
   for(const group of existing.values())group.remove();
  }
 
- let lastFocus=null,hoverCard=null;
+ let lastFocus=null,hoverCard=null,referencesHidden=false;
  function showLineFocus(tree){
   const manual=$('edgePaths');
   const hover=!gesture&&!selected.size&&!edgeId&&
@@ -182,11 +185,23 @@
   lastFocus={tree,edges:board.edges,count:manual.childElementCount,first:manual.firstElementChild,edgeId,hover,selection:new Set(selected)};
   const focused=new Set(selected);
   if(hover)focused.add(hover);
-  const owners=new Set([...focused].filter(id=>!role(tree.byId.get(id))).map(id=>tree.parents.get(id)).filter(Boolean));
-  for(const el of host.children)el.classList.toggle('story-inspected-owner',owners.has(el.dataset.id));
   if(edgeId){
    const edge=connectorById(edgeId);
    if(edge){focused.add(edge.from);focused.add(edge.to)}
+  }
+  const owners=new Set([...focused].filter(id=>!role(tree.byId.get(id))).map(id=>tree.parents.get(id)).filter(Boolean));
+  const ancestry=new Map();
+  for(let child of new Set([...focused,...owners])){
+   for(let parent=tree.parents.get(child);parent&&isPart(tree.byId.get(child));parent=tree.parents.get(child)){
+    if(!ancestry.has(parent))ancestry.set(parent,new Set());
+    ancestry.get(parent).add(child);
+    child=parent;
+   }
+  }
+  for(const el of host.children){
+   const id=el.dataset.id;
+   el.classList.toggle('story-inspected-owner',owners.has(id));
+   el.classList.toggle('story-ancestor',ancestry.has(id));
   }
   for(const id of selected){
    if(isPart(tree.byId.get(id)))for(const child of descendants(tree,id))focused.add(child);
@@ -202,13 +217,22 @@
     if(active)related=true;
    }
    group.classList.toggle('story-line-related',related);
+   const trail=ancestry.get(owner);
+   const path=trail?hierarchy(paintedTree,owner,paintedBoxes,gesture?.ids,trail):'';
+   if(path)ownershipPath(group,'story-hierarchy-trail',path);
+   else group.querySelector('.story-hierarchy-trail')?.remove();
   }
   const matches=new Set();
   manual.classList.toggle('story-line-focus',focused.size>0);
   for(const edge of board.edges){
    if(edgeId?edge.id===edgeId:focused.has(edge.from)||focused.has(edge.to))matches.add(edge.id);
   }
-  for(const line of manual.children)if(line.dataset.edge)line.classList.toggle('story-line-related',matches.has(line.dataset.edge));
+  for(const line of manual.children){
+   const id=line.dataset.edge;
+   if(!id)continue;
+   line.classList.toggle('story-line-related',matches.has(id));
+   line.classList.toggle('story-reference-hidden',referencesHidden&&tree.roots.length>0&&!branchCards.has(id));
+  }
  }
  function inspectCard(event){
   const card=event.type==='pointerout'?event.relatedTarget:event.target;
@@ -238,6 +262,7 @@
     const depth=index.split('.').length;
     el.style.setProperty('--story-depth',depth);
     el.classList.toggle('story-root',depth===1);
+    el.classList.toggle('story-depth-even',depth%2===0);
     let excerpt=el.querySelector('.part-excerpt');
     if(node.body?.trim()){
      if(!excerpt){excerpt=document.createElement('p');excerpt.className='part-excerpt';title?.after(excerpt)}
@@ -325,7 +350,12 @@
  const scheduleFit=()=>{if(!pendingFit)pendingFit=requestAnimationFrame(fitCards)};
  const beforeDraw=drawNodes;
  drawNodes=function(){
-  if(!anyStory()){paintedTree=null;$('edgePaths').classList.remove('story-line-focus');if(ownershipLines.firstChild)ownershipLines.replaceChildren();return beforeDraw()}
+  if(!anyStory()){
+   paintedTree=null;paintedBoxes=null;lastFocus=null;
+   $('edgePaths').classList.remove('story-line-focus');
+   if(ownershipLines.firstChild)ownershipLines.replaceChildren();
+   return beforeDraw();
+  }
   const result=gesture?.type==='story'?(gesture.preview||gesture.base):reflow();
   beforeDraw();
   storyCardAppearance(result);
@@ -451,7 +481,38 @@
   }
   for(const y of [top,bottom])passage({x:across?left:right,y},{x:across?right:left,y},across?'left':'right',across?'right':'left');
   for(const x of [left,right])passage({x,y:down?top:bottom},{x,y:down?bottom:top},down?'top':'bottom',down?'bottom':'top');
-  return best;
+  if(best)return best;
+
+  // When a dense tree leaves no continuous curve, cross above or below its
+  // groups, entering and leaving through the gaps between top-level Parts.
+  const rootOf=node=>{
+   let root=node.id;
+   while(paintedTree.parents.has(root))root=paintedTree.parents.get(root);
+   return paintedTree.roots.find(part=>part.id===root);
+  };
+  const source=rootOf(a),target=rootOf(b);
+  if(!source||!target||source===target||from!==(across?'right':'left')||to!==(across?'left':'right'))return null;
+  const start=bounds(source),end=bounds(target);
+  const x1=across?start.x+start.w+8:start.x-8,x2=across?end.x-8:end.x+end.w+8;
+  const intervening=near.filter(box=>box.x<Math.max(x1,x2)&&box.x+box.w>Math.min(x1,x2));
+  const lanes=[Math.min(p.y,q.y,...intervening.map(box=>box.y))-24,
+   Math.max(p.y,q.y,...intervening.map(box=>box.y+box.h))+32];
+  const freeSegment=(a,b)=>!near.some(n=>Math.min(a.x,b.x)<n.x+n.w+4&&Math.max(a.x,b.x)>n.x-4&&
+   Math.min(a.y,b.y)<n.y+n.h+4&&Math.max(a.y,b.y)>n.y-4);
+  for(const y of lanes.sort((a,b)=>Math.abs(a-p.y)+Math.abs(a-q.y)-Math.abs(b-p.y)-Math.abs(b-q.y))){
+   const points=[p,{x:x1,y:p.y},{x:x1,y},{x:x2,y},{x:x2,y:q.y},q];
+   if(points.some((point,i)=>i>0&&!freeSegment(points[i-1],point)))continue;
+   const corners=points.slice(1,-1).map((corner,i)=>{
+    const nearCorner=point=>{
+     const distance=Math.hypot(point.x-corner.x,point.y-corner.y);
+     const fraction=distance?Math.min(8,distance/2)/distance:0;
+     return (corner.x+(point.x-corner.x)*fraction)+' '+(corner.y+(point.y-corner.y)*fraction);
+    };
+    return ' L '+nearCorner(points[i])+' Q '+corner.x+' '+corner.y+' '+nearCorner(points[i+2]);
+   });
+   return {mid:{x:(x1+x2)/2,y},path:'M '+p.x+' '+p.y+corners.join('')+' L '+q.x+' '+q.y};
+  }
+  return null;
  }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
@@ -516,13 +577,15 @@
   const aimX=entry.x+(box.x+box.w/2-entry.x)*Math.min(1,progress);
   return Math.abs(dy)>2/z&&progress>0&&progress<=1+box.h/(2*Math.abs(travel))&&Math.abs(point.x-aimX)<10/z;
  }
- function verticalSlot(g,id,point){
+ function childSlot(g,id,point){
   const children=(g.base.children.get(id)||[]).filter(child=>isPart(child)&&!g.ids.has(child.id));
   const previous=g.drop?.parentId===id?g.drop.index:-1;
   const slop=4/view().z;
+  const across=g.base.childAxes.get(id)==='x';
   const index=children.findIndex((child,i)=>{
    const box=g.base.extentByPart.get(child.id);
-   return point.y<box.y+Math.min(whiteboardStoryLayout.heading,box.h)/2+
+   const midpoint=across?box.x+box.w/2:box.y+Math.min(whiteboardStoryLayout.heading,box.h)/2;
+   return (across?point.x:point.y)<midpoint+
     (previous<0?0:i<previous?-slop:slop);
   });
   return {children,index:index<0?children.length:index};
@@ -543,7 +606,7 @@
   const visible=hit(projection||base.boxes);
   const offerOwner=offer&&base.parents.get(offer.id);
   const offerBox=offer&&base.boxes.get(offer.id);
-  const inStackGutter=offerOwner&&offerOwner===base.parents.get(g.node.id)&&offerBox&&
+  const inStackGutter=offerOwner&&base.childAxes.get(offerOwner)==='y'&&offerOwner===base.parents.get(g.node.id)&&offerBox&&
    (point.x<offerBox.x+offerBox.w*.25||point.x>offerBox.x+offerBox.w*.75);
   const approaching=offer&&g.drop?.intent==='order'&&!inStackGutter&&approachingPocket(offer,point,z);
   if(approaching&&visible?.[0]!==offer.id)return g.drop;
@@ -597,14 +660,14 @@
   const targetId=target?.[0],originalParent=base.parents.get(g.node.id)||null;
   const overHeading=target&&point.y<target[1].y+whiteboardStoryLayout.heading;
   if(target&&!overHeading&&targetId!==originalParent&&admissible(g,base.byId.get(targetId))){
-   return {parentId:targetId,index:verticalSlot(g,targetId,point).index,intent:'nest',targetId};
+   return {parentId:targetId,index:childSlot(g,targetId,point).index,intent:'nest',targetId};
   }
   if(overHeading&&offer?.id===targetId&&g.drop?.intent==='order'&&Math.abs(point.y-offer.entry.y)*z<3)
    offer.entry.x=point.x;
   let parentId=targetId?base.parents.get(targetId)||null:null;
   if(targetId===originalParent&&!overHeading)parentId=originalParent;
   if(parentId){
-   const {children,index}=verticalSlot(g,parentId,point),neighbor=children[index]||children.at(-1);
+   const {children,index}=childSlot(g,parentId,point),neighbor=children[index]||children.at(-1);
    const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(index===children.length?'后':'前'):'放在此处';
    return {parentId,index,intent:'order',targetId:overHeading?targetId:null,placement};
   }
@@ -823,7 +886,7 @@
   const parent=g.base.byId.get(g.drop?.parentId);
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
-  showInsertionGuide(inserting?landing:null,Boolean(parent));
+  showInsertionGuide(inserting?landing:null,Boolean(parent)&&preview.childAxes.get(parent.id)==='y');
   const message=part?(inserting?(parent?'':'移到成片 · ')+g.drop.placement:
    '放入 '+parent.title):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   marker.dataset.intent=inserting?'order':'inside';
@@ -1264,6 +1327,18 @@
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
+  if(row.tree.children.get(id)?.filter(isPart).length>1){
+   const across=row.tree.childAxes.get(id)==='x';
+   moves.push([across?'子 Part 纵向堆叠':'子 Part 横向展开',run(()=>{
+    if(!enabled())return;
+    cancelCanvasGesture();
+    const current=partRow(id);
+    if(!current)return;
+    undoPoint();
+    current.anchor.storyChildLayout=across?'stack':'branch';
+    render();change();
+   })]);
+  }
   const branch={base:row.tree,node:row.anchor,ids:descendants(row.tree,id)};
   if(board.nodes.some(target=>isPart(target)&&target.id!==row.parentId&&admissible(branch,target)))
    moves.push(['移入其他 Part',run(()=>choosePartParent(id))]);
@@ -1333,9 +1408,24 @@
  placementMenu.setAttribute('role','group');
  placementMenu.hidden=true;
  menu.append(placementMenu);
- const newPart=action('新建 Part',()=>createFrame('part'));
- tools.addEventListener('toggle',()=>{
-  if(!tools.open)return;
+ const toolRow=document.createElement('div');
+ toolRow.className='story-tool-row';
+ menu.append(toolRow);
+ const newPart=action('新建 Part',()=>createFrame('part'),toolRow);
+ const referenceToggle=action('',()=>{
+  referencesHidden=!referencesHidden;
+  if(referencesHidden&&edgeId&&!branchCards.has(edgeId))edgeId=null;
+  lastFocus=null;
+  drawEdges();
+ },toolRow);
+ referenceToggle.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12c2.5 0 2-8 8-8"/><circle cx="3" cy="12" r="1"/><circle cx="13" cy="4" r="1"/><path class="story-reference-slash" d="M3 3l10 10"/></svg>';
+ tools.firstElementChild.addEventListener('click',event=>{
+  if(tools.open)return;
+  event.preventDefault();
+  referenceToggle.hidden=!paintedTree?.roots.length;
+  referenceToggle.title=referencesHidden?'显示手动连线':'隐藏手动连线';
+  referenceToggle.setAttribute('aria-label',referenceToggle.title);
+  referenceToggle.setAttribute('aria-pressed',String(referencesHidden));
   const parts=board?.nodes.filter(isPart)||[];
   const anchor=selected.size===1?parts.find(part=>selected.has(part.id)):null;
   const actions=anchor?partActions(anchor.id):[];
@@ -1351,6 +1441,7 @@
    placementMenu.append(reference);
   }else placementMenu.removeAttribute('aria-labelledby');
   for(const [label,run] of actions)action(label,run,placementMenu);
+  tools.open=true;
   fitToolList();
   menu.scrollTop=0;
  });
