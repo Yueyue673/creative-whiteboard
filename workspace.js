@@ -1314,10 +1314,76 @@ function naturalConnectorSides(a,b,from=null,to=null){
  }
  return best;
 }
-function connectorCurve(p,q,from,to,bend=null){
- const va=connectorVectors[from],vb=connectorVectors[to],distance=Math.hypot(q.x-p.x,q.y-p.y),pull=Math.min(150,Math.max(24,distance*.42));
- const c1={x:p.x+va.x*pull,y:bend??p.y+va.y*pull},c2={x:q.x+vb.x*pull,y:bend??q.y+vb.y*pull};
- return {p,c1,c2,q,path:'M '+p.x+' '+p.y+' C '+c1.x+' '+c1.y+', '+c2.x+' '+c2.y+', '+q.x+' '+q.y,mid:{x:(p.x+3*c1.x+3*c2.x+q.x)/8,y:(p.y+3*c1.y+3*c2.y+q.y)/8}};
+function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label=''){
+ const lead=(p,side,length)=>({x:p.x+connectorVectors[side].x*length,y:p.y+connectorVectors[side].y*length});
+ const distance=Math.hypot(q.x-p.x,q.y-p.y),stub=Math.min(26,Math.max(4,distance/3));
+ const a=lead(p,from,stub),b=lead(q,to,stub);
+ const midX=(a.x+b.x)/2,midY=(a.y+b.y)/2;
+ const xs=new Set([midX]),ys=new Set([midY]);
+ const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
+ for(const box of boxes){
+  if(box.x>right+60||box.x+box.w<left-60||box.y>bottom+60||box.y+box.h<top-60)continue;
+  xs.add(box.x-10);xs.add(box.x+box.w+10);ys.add(box.y-26);ys.add(box.y+box.inkHeight+26);
+ }
+ const labelLines=label?connectorLabelLines(label):[];
+ const halfWidth=labelLines.length?Math.max(...labelLines.map(line=>connectorLabelMeasure.measureText(line).width))/2+5:0;
+ let best=null;
+ function consider(turns){
+  const points=[];
+  for(const pt of [p,a,...turns,b,q]){
+   const last=points.at(-1),prev=points.at(-2);
+   if(last&&pt.x===last.x&&pt.y===last.y)continue;
+   if(prev&&((prev.x===last.x&&last.x===pt.x)||(prev.y===last.y&&last.y===pt.y))){
+    if((pt.x-last.x)*(last.x-prev.x)+(pt.y-last.y)*(last.y-prev.y)<0)return;
+    points.pop();
+   }
+   points.push(pt);
+  }
+  let score=8*points.length;
+  const segments=[];
+  for(let i=1;i<points.length;i++){
+   const l=points[i-1],r=points[i],x1=Math.min(l.x,r.x),x2=Math.max(l.x,r.x),y1=Math.min(l.y,r.y),y2=Math.max(l.y,r.y);
+   const length=x2-x1+y2-y1;
+   score+=length;
+   for(const box of boxes){
+    if(i===1&&box.id===sourceId||i===points.length-1&&box.id===targetId)continue;
+    if(x2>box.x-4&&x1<box.x+box.w+4&&y2>box.y-4&&y1<box.y+box.inkHeight+4)score+=10000;
+   }
+   segments.push({l,r,length});
+  }
+  if(best&&score>=best.score)return;
+  segments.sort((u,v)=>v.length-u.length);
+  let mid=segments.length?{x:(segments[0].l.x+segments[0].r.x)/2,y:(segments[0].l.y+segments[0].r.y)/2}:p;
+  if(labelLines.length){
+   let clear=false;
+   for(const {l,r} of segments){
+    for(const f of [.5,.25,.75]){
+     const x=l.x+(r.x-l.x)*f,y=l.y+(r.y-l.y)*f;
+     if(boxes.every(box=>x+halfWidth<box.x||x-halfWidth>box.x+box.w||y-3<box.y||y-22-(labelLines.length-1)*16>box.y+box.h)){
+      mid={x,y};clear=true;break;
+     }
+    }
+    if(clear)break;
+   }
+   if(!clear)score+=2000;
+  }
+  if(!best||score<best.score)best={points,mid,score};
+ }
+ consider([{x:a.x,y:b.y}]);consider([{x:b.x,y:a.y}]);
+ for(const x of xs)consider([{x,y:a.y},{x,y:b.y}]);
+ for(const y of ys)consider([{x:a.x,y},{x:b.x,y}]);
+ // When both headings obstruct a crossing, leave each group through its
+ // outside gutter and use the clear space above or below the intervening row.
+ if(boxes.length&&(!best||best.score>=2000)){
+  const side=a.x<=b.x?1:-1;
+  const near=(set,value)=>[...set].sort((x,y)=>Math.abs(x-value)-Math.abs(y-value)).slice(0,4);
+  const lanes=[Math.min(top,...boxes.map(box=>box.y))-26,Math.max(bottom,...boxes.map(box=>box.y+box.h))+26];
+  for(const x1 of near(xs,a.x+side*20))for(const x2 of near(xs,b.x-side*20))for(const y of lanes)
+   consider([{x:x1,y:a.y},{x:x1,y},{x:x2,y},{x:x2,y:b.y}]);
+ }
+ const points=best?.points||[p,a,{x:(a.x+b.x)/2,y:a.y},{x:(a.x+b.x)/2,y:b.y},b,q];
+ const path=window.whiteboardStoryLayout?.wirePath(points)||points.map((pt,i)=>(i?'L ':'M ')+pt.x+' '+pt.y).join(' ');
+ return {path,mid:best?.mid||{x:midX,y:midY}};
 }
 function connectorTarget(point,sourceId){
  return withConnectorGeometry(()=>{
@@ -1431,8 +1497,7 @@ drawEdges=function(changedIds=null){
  for(const e of board.edges){if(changedIds&&existing.has(e.id)&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;const a=lookup.get(e.from),b=lookup.get(e.to);if(a&&b){connectorBounds(a);connectorBounds(b)}}
  for(const e of board.edges){const a=lookup.get(e.from),b=lookup.get(e.to);if(!a||!b)continue;alive.add(e.id);let el=existing.get(e.id);if(changedIds&&el&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;
   const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null);
-  const direct=connectorCurve(sides.p,sides.q,sides.from,sides.to,window.whiteboardStory?.relationBend?.(a,b,sides));
-  const curve=window.whiteboardStory?.ownedConnectorRoute(e.id)||window.whiteboardStory?.cardRelationRoute?.(a,b,sides,direct)||direct;
+  const curve=window.whiteboardStory?.ownedConnectorRoute(e.id)||window.whiteboardStory?.cardRelationRoute(a,b,sides,e.label)||connectorWire(sides);
   const connector=paintConnector(el,e,curve);
   if(!el)host.append(connector);
  }
@@ -1440,7 +1505,7 @@ drawEdges=function(changedIds=null){
  connectorActions.hidden=!!selected.size||(!alive.has(edgeId)&&!window.whiteboardStory?.implicitConnector(edgeId));
  let preview=host.querySelector('.connector-preview');if(gesture?.type==='link'){
   clearConnectorHints();const g=gesture,source=lookup.get(g.id),snap=connectorTarget(g.current,g.id),start=source?anchor(source,g.side):g.start;g.snap=snap;
-  const endpoint=snap?.point||g.current,side=snap?.side||({left:'right',right:'left',top:'bottom',bottom:'top'}[g.side]),curve=connectorCurve(start,endpoint,g.side,side);
+  const endpoint=snap?.point||g.current,side=snap?.side||({left:'right',right:'left',top:'bottom',bottom:'top'}[g.side]),curve=connectorWire({p:start,q:endpoint,from:g.side,to:side});
   if(!preview){preview=svg('path');preview.classList.add('connector-preview');host.append(preview)}set(preview,'d',curve.path);
   if(snap){const node=connectorReadPass.elements.get(snap.id);node?.classList.add('connector-target');node?.querySelector('[data-port="'+snap.side+'"]').classList.add('connector-snap')}
  }else if(preview){preview.remove();clearConnectorHints()}

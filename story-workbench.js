@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const {role,canOwn,ownership,layout,descendants,sequence,contains,branches,hierarchy,stemLength,maximumDepth}=whiteboardStoryLayout;
+ const {role,canOwn,ownership,trackOf,layout,descendants,sequence,contains,branches,hierarchy,stemLength,maximumDepth}=whiteboardStoryLayout;
  const partOrderBuffer=18;
  const measureText=document.createElement('canvas').getContext('2d');
  const world=$('world'),host=$('nodes');
@@ -31,7 +31,7 @@
  canvas.append(dropStatus);
  const outletHint=document.createElement('div');
  outletHint.className='story-outlet-hint';outletHint.hidden=true;
- outletHint.textContent='松开添加所属卡';
+ outletHint.textContent='松开新建卡片';
  canvas.append(outletHint);
 
  const enabled=()=>board&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
@@ -182,7 +182,7 @@
  function showLineFocus(tree){
   const manual=$('edgePaths');
   const hover=!gesture&&!selected.size&&!edgeId&&
-   (tree.parents.has(hoverCard)||isPart(tree.byId.get(hoverCard)))?hoverCard:null;
+   (tree.parents.has(hoverCard)||isPart(tree.byId.get(hoverCard))||board.edges.some(e=>e.from===hoverCard||e.to===hoverCard))?hoverCard:null;
   if(lastFocus?.tree===tree&&lastFocus.edges===board.edges&&lastFocus.count===manual.childElementCount&&
     lastFocus.first===manual.firstElementChild&&lastFocus.edgeId===edgeId&&lastFocus.hover===hover&&lastFocus.selection.size===selected.size&&
     [...selected].every(id=>lastFocus.selection.has(id)))return;
@@ -394,165 +394,16 @@
   const source=gesture?.type==='story-stem'&&gesture.node===n?{storyStemLength:gesture.length}:n;
   return isPart(n)&&side==='bottom'?whiteboardStoryLayout.outlet(connectorBounds(n),source):originalAnchor(n,side);
  };
- // A named relation between two bottom joints has its own smooth arc,
- // clear of both the Part labels and the cards in the bank below.
- function relationBend(a,b,sides){
-  if(!paintedTree||!isPart(a)||!isPart(b)||sides.from!=='bottom'||sides.to!=='bottom')return null;
-  const boxes=projection||paintedTree.boxes;
-  const left=Math.min(sides.p.x,sides.q.x),right=Math.max(sides.p.x,sides.q.x);
-  let bottom=Math.max(sides.p.y,sides.q.y);
-  for(const root of paintedTree.roots){
-   const box=boxes.get(root.id);
-   if(box&&box.x<right&&box.x+box.w>left)bottom=Math.max(bottom,box.y+box.h);
-  }
-  return (8*(bottom+44)-sides.p.y-sides.q.y)/6;
- }
-
- function roundedPassage(points){
-  const corners=points.slice(1,-1).map((corner,i)=>{
-    const nearCorner=point=>{
-     const distance=Math.hypot(point.x-corner.x,point.y-corner.y);
-     const fraction=distance?Math.min(8,distance/2)/distance:0;
-     return (corner.x+(point.x-corner.x)*fraction)+' '+(corner.y+(point.y-corner.y)*fraction);
-    };
-    return ' L '+nearCorner(points[i])+' Q '+corner.x+' '+corner.y+' '+nearCorner(points[i+2]);
-   });
-  return 'M '+points[0].x+' '+points[0].y+corners.join('')+' L '+points.at(-1).x+' '+points.at(-1).y;
- }
-
- // Keep the original curve wherever it is visible. When cards cover it,
- // try a smooth passage along each outside edge of the obstructed area.
- function cardRelationRoute(a,b,sides,direct){
-  if(!paintedTree?.roots.length||a.type==='frame'||b.type==='frame')return null;
-  if(!paintedTree.parents.has(a.id)&&!paintedTree.parents.has(b.id))return null;
-  const bounds=node=>projection?.get(node.id)||paintedTree.boxes.get(node.id)||node;
-  const {p,q,from,to}=sides;
-  const near=board.nodes.filter(n=>n!==a&&n!==b).map(n=>{
-   const box=bounds(n);
-   return isPart(n)?{...box,h:Math.min(box.h,whiteboardStoryLayout.heading)}:box;
-  });
-  const sample=curve=>{
-   const {p,c1,c2,q}=curve,points=[];
-   const length=Math.hypot(p.x-c1.x,p.y-c1.y)+Math.hypot(c1.x-c2.x,c1.y-c2.y)+Math.hypot(c2.x-q.x,c2.y-q.y);
-   const steps=Math.min(160,Math.max(8,Math.ceil(length/10)));
-   for(let i=0;i<=steps;i++){
-    const t=i/steps,s=1-t;
-    points.push({x:s*s*s*p.x+3*s*s*t*c1.x+3*s*t*t*c2.x+t*t*t*q.x,
-     y:s*s*s*p.y+3*s*s*t*c1.y+3*s*t*t*c2.y+t*t*t*q.y});
-   }
-   return points;
+ function cardRelationRoute(a,b,sides,label){
+  const obstacle=n=>{
+   const box=connectorBounds(n);
+   return {id:n.id,...box,inkHeight:isPart(n)?Math.min(box.h,whiteboardStoryLayout.heading):box.h};
   };
-  const inCurveBounds=(box,curve)=>{
-   const {p,c1,c2,q}=curve;
-   return box.x-4<=Math.max(p.x,c1.x,c2.x,q.x)&&box.x+box.w+4>=Math.min(p.x,c1.x,c2.x,q.x)&&
-    box.y-4<=Math.max(p.y,c1.y,c2.y,q.y)&&box.y+box.h+4>=Math.min(p.y,c1.y,c2.y,q.y);
-  };
-  const candidates=near.filter(box=>inCurveBounds(box,direct));
-  const original=sample(direct),blocked=candidates.filter(box=>original.some(point=>contains(box,point,4)));
-  for(const endpoint of [bounds(a),bounds(b)]){
-   if(original.some(point=>contains(endpoint,point,-1)))blocked.push(endpoint);
-  }
-  if(!blocked.length)return null;
-  const left=Math.min(...blocked.map(n=>n.x))-16,right=Math.max(...blocked.map(n=>n.x+n.w))+16;
-  const top=Math.min(...blocked.map(n=>n.y))-24,bottom=Math.max(...blocked.map(n=>n.y+n.h))+32;
-  const across=p.x<=q.x,down=p.y<=q.y;
-  let best=null;
-  const opposite={top:'bottom',bottom:'top',left:'right',right:'left'};
-  function portTurn(point,side,box,toward){
-   // A route returning along the back of its source must first leave
-   // the paper. Lead it past the nearer side before turning back.
-   if(side==='top'||side==='bottom'){
-    const right=toward.x>=point.x;
-    return {point:{x:right?box.x+box.w+16:box.x-16,y:point.y+(side==='top'?-24:24)},side:right?'right':'left'};
-   }
-   const down=toward.y>=point.y;
-   return {point:{x:point.x+(side==='left'?-24:24),y:down?box.y+box.h+16:box.y-16},side:down?'bottom':'top'};
-  }
-  function passage(start,end,entry,exit){
-   const mid={x:(start.x+end.x)/2,y:(start.y+end.y)/2};
-   const caption={x:mid.x-30,y:mid.y-23,w:60,h:20};
-   const overlaps=n=>n.x<caption.x+caption.w&&n.x+n.w>caption.x&&n.y<caption.y+caption.h&&n.y+n.h>caption.y;
-   if(near.some(overlaps))return;
-   const middleBlocks=[...near,bounds(a),bounds(b)].some(n=>Math.min(start.x,end.x)<n.x+n.w+3&&Math.max(start.x,end.x)>n.x-3&&
-    Math.min(start.y,end.y)<n.y+n.h+3&&Math.max(start.y,end.y)>n.y-3);
-   if(middleBlocks)return;
-   function trace(curves){
-    let path='',length=0;
-    for(const curve of curves){
-     const points=sample(curve);
-     if(near.some(n=>inCurveBounds(n,curve)&&points.some(pt=>contains(n,pt,3)))||
-      points.some(pt=>contains(bounds(a),pt,-1)||contains(bounds(b),pt,-1)))return null;
-     path+=' C '+curve.c1.x+' '+curve.c1.y+', '+curve.c2.x+' '+curve.c2.y+', '+curve.q.x+' '+curve.q.y;
-     for(let i=1;i<points.length;i++)length+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
-    }
-    return {path,length};
-   }
-   let first=trace([connectorCurve(p,start,from,entry)]);
-   if(!first){
-    const lead=portTurn(p,from,bounds(a),start);
-    first=trace([connectorCurve(p,lead.point,from,opposite[lead.side]),connectorCurve(lead.point,start,lead.side,entry)]);
-   }
-   if(!first)return;
-   let last=trace([connectorCurve(end,q,exit,to)]);
-   if(!last){
-    const lead=portTurn(q,to,bounds(b),end);
-    last=trace([connectorCurve(end,lead.point,exit,lead.side),connectorCurve(lead.point,q,opposite[lead.side],to)]);
-   }
-   if(!last)return;
-   const distance=first.length+Math.hypot(start.x-end.x,start.y-end.y)+last.length;
-   if(!best||distance<best.distance)best={distance,mid,path:'M '+p.x+' '+p.y+first.path+' L '+end.x+' '+end.y+last.path};
-  }
-  for(const y of [top,bottom])passage({x:across?left:right,y},{x:across?right:left,y},across?'left':'right',across?'right':'left');
-  for(const x of [left,right])passage({x,y:down?top:bottom},{x,y:down?bottom:top},down?'top':'bottom',down?'bottom':'top');
-  if(best)return best;
-
-  // Opposing vertical ports can face away from one another. If the cards
-  // leave a clear aisle, turn through it with short leads at both ends.
-  if((from==='top'||from==='bottom')&&to===opposite[from]){
-   const source=bounds(a),target=bounds(b);
-   const left=across?source.x+source.w:target.x+target.w,right=across?target.x:source.x;
-   const x=(left+right)/2,y1=p.y+(from==='top'?-16:16),y2=q.y+(to==='top'?-16:16);
-   if(right-left>=12){
-    const points=[p,{x:p.x,y:y1},{x,y:y1},{x,y:y2},{x:q.x,y:y2},q];
-    const obstacles=[...near,source,target];
-    const clear=points.slice(1).every((end,i)=>{
-     const start=points[i];
-     return obstacles.every(box=>{
-      if((i===0&&box===source)||(i===points.length-2&&box===target))return true;
-      return Math.max(start.x,end.x)<box.x-4||Math.min(start.x,end.x)>box.x+box.w+4||
-       Math.max(start.y,end.y)<box.y-4||Math.min(start.y,end.y)>box.y+box.h+4;
-     });
-    });
-    if(clear){
-     const mid=[{x:(p.x+x)/2,y:y1},{x:(q.x+x)/2,y:y2},{x,y:(y1+y2)/2}].find(c=>
-      obstacles.every(box=>c.x+30<box.x||c.x-30>box.x+box.w||c.y-3<box.y||c.y-23>box.y+box.h));
-     if(mid)return {mid,path:roundedPassage(points)};
-    }
-   }
-  }
-
-  // When a dense tree leaves no continuous curve, cross above or below its
-  // groups, entering and leaving through the gaps between top-level Parts.
-  const rootOf=node=>{
-   let root=node.id;
-   while(paintedTree.parents.has(root))root=paintedTree.parents.get(root);
-   return paintedTree.roots.find(part=>part.id===root);
-  };
-  const source=rootOf(a),target=rootOf(b);
-  if(!source||!target||source===target||from!==(across?'right':'left')||to!==(across?'left':'right'))return null;
-  const start=bounds(source),end=bounds(target);
-  const x1=across?start.x+start.w+8:start.x-8,x2=across?end.x-8:end.x+end.w+8;
-  const intervening=near.filter(box=>box.x<Math.max(x1,x2)&&box.x+box.w>Math.min(x1,x2));
-  const lanes=[Math.min(p.y,q.y,...intervening.map(box=>box.y))-24,
-   Math.max(p.y,q.y,...intervening.map(box=>box.y+box.h))+32];
-  const freeSegment=(a,b)=>!near.some(n=>Math.min(a.x,b.x)<n.x+n.w+4&&Math.max(a.x,b.x)>n.x-4&&
-   Math.min(a.y,b.y)<n.y+n.h+4&&Math.max(a.y,b.y)>n.y-4);
-  for(const y of lanes.sort((a,b)=>Math.abs(a-p.y)+Math.abs(a-q.y)-Math.abs(b-p.y)-Math.abs(b-q.y))){
-   const points=[p,{x:x1,y:p.y},{x:x1,y},{x:x2,y},{x:x2,y:q.y},q];
-   if(points.some((point,i)=>i>0&&!freeSegment(points[i-1],point)))continue;
-   return {mid:{x:(x1+x2)/2,y},path:roundedPassage(points)};
-  }
-  return null;
+  const scene=()=>board.nodes.some(isPart)?board.nodes.map(obstacle):null;
+  const pass=connectorReadPass;
+  if(pass&&pass.storyObstacles===undefined)pass.storyObstacles=scene();
+  const boxes=(pass?pass.storyObstacles:scene())||[obstacle(a),obstacle(b)];
+  return connectorWire(sides,boxes,a.id,b.id,label);
  }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
@@ -685,7 +536,7 @@
    if(shown&&original&&Math.abs(shown.x-original.x)>slop&&
       point.y>=shown.y&&point.y<shown.y+whiteboardStoryLayout.heading&&
       point.x>=Math.min(shown.x,original.x)&&point.x<=Math.max(shown.x+shown.w,original.x+original.w)){
-    const peers=(g.drop.parentId?base.children.get(g.drop.parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
+    const peers=(g.drop.parentId?base.children.get(g.drop.parentId)||[]:base.tracks.get(g.drop.track?.id??null)||[]).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
     const at=peers.findIndex(peer=>peer.id===offer.id),mid=shown.x+shown.w/2;
     if(at>=0&&((g.drop.index===at+1&&shown.x<original.x&&point.x>=mid-slop)||
        (g.drop.index===at&&shown.x>original.x&&point.x<=mid+slop))){
@@ -711,37 +562,41 @@
    const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(index===children.length?'后':'前'):'放在此处';
    return {parentId,index,intent:'order',targetId:overHeading?targetId:null,placement};
   }
-  // Keep a slightly diagonal move in the current sibling row. A real
-  // heading on another level takes precedence over the row's extra margin.
-  const firstChoice=g.drop?.intent==='order'?g.drop.parentId:originalParent;
-  if(!overHeading){
-   for(const id of new Set([firstChoice,originalParent])){
-    if(id)continue;
-    const row=base.roots;
-    if(!row.length)continue;
-    const first=base.boxes.get(row[0].id),last=base.boxes.get(row.at(-1).id);
-    if(point.x<first.x-slop||point.x>last.x+last.w+slop||
-       point.y<first.y||point.y>first.y+whiteboardStoryLayout.heading+partOrderBuffer/z)continue;
-    parentId=id;
-    break;
+  // Only the neighbourhood of an existing heading attracts a Part. Use
+  // the original rows for hit testing while neighbours animate aside.
+  let row=overHeading?base.tracks.get(trackOf(base.byId.get(targetId))?.id??null):null;
+  if(!row){
+   let nearest=Infinity;
+   for(const roots of base.tracks.values()){
+    const first=base.boxes.get(roots[0].id),last=base.boxes.get(roots.at(-1).id);
+    const dx=Math.max(first.x-point.x,0,point.x-last.x-last.w);
+    const dy=Math.max(first.y-point.y,0,point.y-first.y-whiteboardStoryLayout.heading);
+    const distance=Math.hypot(dx,dy)*z;
+    const catchment=g.drop?.intent==='order'&&g.drop.track?.id===trackOf(roots[0])?.id?36:26;
+    if(distance<=catchment&&distance<nearest){nearest=distance;row=roots}
    }
   }
-  const peers=(parentId?base.children.get(parentId)||[]:base.roots).filter(peer=>isPart(peer)&&!g.ids.has(peer.id));
-  const previous=g.drop?.intent==='order'&&g.drop.parentId===parentId?g.drop.index:-1;
+  if(!row){
+   g.freeTrackId??=uid();
+   const original=g.original.get(g.node.id);
+   return {parentId:null,index:0,intent:'free',track:{id:g.freeTrackId,x:original.x+point.x-g.start.x,y:original.y+point.y-g.start.y}};
+  }
+  const track=trackOf(row[0]),peers=row.filter(peer=>!g.ids.has(peer.id));
+  const previous=g.drop?.intent==='order'&&g.drop.track?.id===track?.id?g.drop.index:-1;
   const index=peers.findIndex((peer,i)=>{
    const box=base.boxes.get(peer.id),midpoint=box.x+box.w/2;
    return point.x<midpoint+(previous<0?0:i<previous?-slop:slop);
   });
   const position=index<0?peers.length:index;
   const lastBox=offer&&base.boxes.get(offer.id);
-  const keepOffer=offer?.orderIndex===position&&firstChoice===parentId;
+  const keepOffer=offer?.orderIndex===position&&row.some(peer=>peer.id===offer.id);
   const cueTarget=overHeading?targetId:keepOffer?offer.id:null;
   const nearLast=lastBox&&point.x>=lastBox.x&&point.x<=lastBox.x+lastBox.w;
   const hovered=overHeading||nearLast?peers.findIndex(peer=>peer.id===cueTarget):-1;
   const afterHovered=hovered>=0&&position===hovered+1;
   const neighbor=afterHovered?peers[hovered]:peers[position]||peers.at(-1);
   const placement=neighbor?'插在「'+(neighbor.title||'未命名 Part')+'」'+(afterHovered||index<0?'后':'前'):'放在此处';
-  return {parentId,index:position,intent:'order',targetId:cueTarget,placement};
+  return {parentId,track,index:position,intent:'order',targetId:cueTarget,placement};
  }
  function storyControlBounds(){
   return [$('creationDock'),$('canvasTools'),tools].map(el=>el.getBoundingClientRect()).filter(r=>r.height);
@@ -847,11 +702,11 @@
   return {parentId,index:before?index:index+1};
  }
  function withPlacement(g,drop){
-  const peers=sequence(g.base,g.node,drop.parentId,drop.index),ranks=new Map(peers.map((peer,i)=>[peer.id,i]));
+  const peers=sequence(g.base,g.node,drop.parentId,drop.index,drop.track||null),ranks=new Map(peers.map((peer,i)=>[peer.id,i]));
   return board.nodes.map(n=>{
    if(!ranks.has(n.id))return n;
    if(n.id!==g.node.id)return {...n,storyOrder:ranks.get(n.id)};
-   return {...n,storyParent:drop.parentId,storyOrder:ranks.get(n.id)};
+   return {...n,storyParent:drop.parentId,storyTrack:drop.track||undefined,storyOrder:ranks.get(n.id)};
   });
  }
  const reduceMovement=matchMedia('(prefers-reduced-motion: reduce)');
@@ -907,7 +762,7 @@
   const part=isPart(g.node);
   const previous=g.drop;
   g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
-  const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index;
+  const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index||previous?.track?.id!==g.drop?.track?.id;
   if(placementChanged){
    setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base);
   }
@@ -927,10 +782,10 @@
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
   showInsertionGuide(inserting?landing:null,Boolean(parent)&&preview.childAxes.get(parent.id)==='y');
-  const message=part?(inserting?(parent?'':'移到成片 · ')+g.drop.placement:
+  const message=g.drop?.intent==='free'?'独立时间线':part?(inserting?(parent?'':'移到成片 · ')+g.drop.placement:
    '放入 '+parent.title):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   marker.dataset.intent=inserting?'order':'inside';
-  setDrop(message,parent||part?landing:null,inserting?null:parent?.id,placementChanged);
+  setDrop(message,g.drop?.intent==='free'?null:parent||part?landing:null,inserting?null:parent?.id,placementChanged);
   if(inserting!==g.lastInserting||g.drop?.targetId!==g.lastTarget){
    for(const el of host.children)el.classList.toggle('story-nest-available',inserting&&el.dataset.id===g.drop.targetId);
    g.lastInserting=inserting;g.lastTarget=g.drop?.targetId;
@@ -1045,7 +900,7 @@
   if(gesture?.storySocketStart){
    if(event.pointerId!==gesture.pointerId)return;
    pointerMove.call(this,event);
-   const direct=outletDrop(event,gesture,gesture.current,gesture.snap)==='owned';
+   const direct=outletDrop(event,gesture,gesture.current,gesture.snap);
    outletHint.hidden=!direct;
    if(direct){
     const rect=canvas.getBoundingClientRect();
@@ -1077,8 +932,7 @@
     const point=worldPoint(event.clientX,event.clientY),drop=outletDrop(event,gesture,point,connectorTarget(point,id));
     if(drop){
      finish(event,true);
-     if(drop==='owned')addOutletCard(board,point,id,true);
-     else offerOutletCard(event,point,id);
+     addOutletCard(point,id);
      return;
     }
    }
@@ -1094,12 +948,13 @@
   if(!cancel&&g.changed&&enabled()){
    const node=g.node,oldParent=g.base.parents.get(node.id)||null,parentId=g.drop?.parentId||null;
    const managed=isPart(node)||!!parentId;
-   const peers=managed?sequence(g.base,node,parentId,g.drop.index):[];
-   const oldPeers=(parentId?g.base.children.get(parentId)||[]:g.base.roots).filter(peer=>isPart(peer)===isPart(node));
-   const same=managed&&oldParent===parentId&&peers.every((peer,i)=>peer.id===oldPeers[i]?.id);
+   const peers=managed?sequence(g.base,node,parentId,g.drop.index,g.drop.track||null):[];
+   const oldPeers=(parentId?g.base.children.get(parentId)||[]:g.base.tracks.get(g.drop?.track?.id??null)||[]).filter(peer=>isPart(peer)===isPart(node));
+   const same=managed&&g.drop?.intent!=='free'&&trackOf(node)?.id===g.drop?.track?.id&&oldParent===parentId&&peers.every((peer,i)=>peer.id===oldPeers[i]?.id);
    if(!same){
     undoPoint();
     if(isPart(node)&&!board.storyOrigin)board.storyOrigin=g.origin;
+    if(isPart(node))setPartTrack(node,g.drop.track);
     updateStoryParent(node,g.base,oldParent,parentId);
     if(managed){
      peers.forEach((peer,i)=>{peer.storyOrder=i});
@@ -1169,7 +1024,7 @@
   }
   return false;
  }
- window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,relationBend,cardRelationRoute,
+ window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,cardRelationRoute,
   implicitConnector,ownedConnectorRoute,nameImplicitConnector,disconnectBranch,isPartAncestor,
   fitBounds:()=>ownershipLines.firstElementChild?ownershipLines.getBBox():null};
 
@@ -1202,12 +1057,16 @@
   }else Promise.resolve(importFiles(files,point)).catch(libraryImportError);
  },true);
 
+ function setPartTrack(node,track){
+  if(track)node.storyTrack={...track};
+  else delete node.storyTrack;
+ }
  function partRow(id){
   const anchor=board.nodes.find(node=>node.id===id);
   if(!isPart(anchor))return null;
   const tree=currentLayout();
   const parentId=tree.parents.get(id)||null;
-  const peers=(parentId?tree.children.get(parentId)||[]:tree.roots).filter(isPart);
+  const peers=(parentId?tree.children.get(parentId)||[]:tree.tracks.get(trackOf(anchor)?.id??null)||[]).filter(isPart);
   return {tree,anchor,parentId,peers,index:peers.indexOf(anchor)};
  }
  function partPlacement(id,location){
@@ -1236,6 +1095,7 @@
   const {tree,anchor}=row;
   undoPoint();
   if(!board.storyOrigin)board.storyOrigin=origin();
+  setPartTrack(anchor,parentId?null:trackOf(neighbor));
   updateStoryParent(anchor,tree,row.parentId,parentId);
   sequence(tree,anchor,parentId,index).forEach((part,i)=>{part.storyOrder=i});
   selectNode(anchor.id);
@@ -1273,7 +1133,7 @@
    moveView();
   }
  }
- function createFrame(kind,placement){
+ function createFrame(kind,placement,trackStart=null){
   if(!enabled())return;
   const label=kind==='part'?'Part':'灵感文件夹',owner=board;
   const original=placement&&partPlacement(placement.id,placement.location);
@@ -1285,19 +1145,24 @@
    if(placement&&!destination){toast('该 Part 的位置已变更，请重新选择');return}
    cancelCanvasGesture();
    undoPoint();
-   const point=center(),node={id:uid(),type:'frame',storyRole:kind,title:name.trim(),body:'',tags:[],x:point.x-80,y:point.y-44,w:160,h:88};
+   const point=trackStart||center(),node={id:uid(),type:'frame',storyRole:kind,title:name.trim(),body:'',tags:[],x:point.x-80,y:point.y-44,w:160,h:88};
    if(kind==='part'){
     if(!board.storyOrigin){
      const top=board.nodes.reduce((top,n)=>Math.min(top,n.y),point.y);
      board.storyOrigin={x:point.x-110,y:top-150};
     }
-    if(destination){
+    if(trackStart){
+     node.x=trackStart.x;node.y=trackStart.y;
+     setPartTrack(node,{id:uid(),x:node.x,y:node.y});
+     node.storyOrder=0;
+    }else if(destination){
      const {parentId,index,peers}=destination;
      if(parentId)node.storyParent=parentId;
+     setPartTrack(node,parentId?null:trackOf(destination.anchor));
      peers.splice(index,0,node);
      peers.forEach((peer,i)=>{peer.storyOrder=i});
     }else{
-     const peers=ownership(board.nodes).roots;
+     const peers=ownership(board.nodes).tracks.get(null)||[];
      node.storyOrder=peers.length?(peers.at(-1).storyOrder||0)+1:0;
     }
    }
@@ -1447,6 +1312,16 @@
  toolRow.className='story-tool-row';
  menu.append(toolRow);
  const newPart=action('新建 Part',()=>createFrame('part'),toolRow);
+ const boardMenu=fileMenu;
+ fileMenu=function(event,items){
+  const surface=event.target.closest?.('#canvas');
+  if(surface===canvas&&!event.target.closest('.node,[data-edge],button,details,.inline-ui')&&enabled()){
+   const point=worldPoint(event.clientX,event.clientY);
+   items=[['在这里新建独立 Part',()=>createFrame('part',null,point)],...items];
+  }
+  return boardMenu(event,items);
+ };
+ const separatePart=action('独立 Part',()=>createFrame('part',null,center()),toolRow);
  const referenceToggle=action('',()=>{
   referencesHidden=!referencesHidden;
   if(referencesHidden&&edgeId&&!branchCards.has(edgeId))edgeId=null;
@@ -1464,6 +1339,7 @@
   const parts=board?.nodes.filter(isPart)||[];
   const anchor=selected.size===1?parts.find(part=>selected.has(part.id)):null;
   const actions=anchor?partActions(anchor.id):[];
+  separatePart.hidden=!parts.length;
   newPart.textContent=parts.length?'在成片末尾新建 Part':'新建 Part';
   placementMenu.replaceChildren();
   placementMenu.hidden=!actions.length;
@@ -1480,11 +1356,17 @@
   fitToolList();
   menu.scrollTop=0;
  });
+ const createNote=addNote;
+ function newCardDimensions(){
+  const z=view().z,w=Math.max(72,Math.min(362,(canvas.clientWidth-32)/z,Math.max(264,208/z)));
+  return {storyFit:true,w,h:Math.max(128,Math.min(176,100/z))};
+ }
+ addNote=function(point,data={}){
+  const plain=(!data.type||data.type==='note')&&data.sizeMode!=='manual'&&data.storyFit===undefined&&data.w===undefined;
+  return createNote(point,plain&&board?.nodes.some(isPart)?{...newCardDimensions(),...data}:data);
+ };
  function newIdea(data={}){
-  if(!enabled())return;
-  const z=view().z;
-  const w=Math.max(72,Math.min(362,(canvas.clientWidth-32)/z,Math.max(264,208/z)));
-  addNote(undefined,{storyFit:true,w,h:Math.max(128,Math.min(176,100/z)),...data});
+  if(enabled())addNote(undefined,{...newCardDimensions(),...data});
  }
  function outletDrop(event,g,point,snap){
   if(!enabled()||Math.hypot(event.clientX-g.storySocketStart.x,event.clientY-g.storySocketStart.y)<5)return null;
@@ -1497,28 +1379,12 @@
   const part=board.nodes.find(n=>n.id===g.id);
   if(!isPart(part))return null;
   if(snap&&Math.hypot(point.x-snap.point.x,point.y-snap.point.y)*view().z<=8)return null;
-  if(point.x>=part.x&&point.x<=part.x+part.w&&point.y>g.start.y)return 'owned';
-  return snap?null:'menu';
+  return true;
  }
- function addOutletCard(owner,point,partId,owned){
-  if(!enabled()||board!==owner||!isPart(board.nodes.find(n=>n.id===partId)))return;
-  const card={id:uid(),x:point.x,y:point.y};
-  if(owned){card.storyParent=partId;card.storyOrder=nextOwnedOrder(partId)}
+ function addOutletCard(point,partId){
+  const card={id:uid(),x:point.x,y:point.y,storyParent:partId,storyOrder:nextOwnedOrder(partId)};
   newIdea(card);
-  if(owned){
-   revealPart(board.nodes.find(n=>n.id===card.id));
-  }else{
-   board.edges.push({id:uid(),from:partId,to:card.id,fromSide:'bottom',toSide:'top',portsExplicit:true,label:''});
-   drawEdges();change();
-  }
- }
- function offerOutletCard(event,point,partId){
-  const owner=board;
-  // Present the outlet choices at the release point, without the background's editing commands.
-  fileMenu({target:$('fileContext'),clientX:event.clientX,clientY:event.clientY,
-   preventDefault:()=>event.preventDefault(),stopPropagation:()=>event.stopPropagation()},[
-   ['在这里添加所属卡',()=>addOutletCard(owner,point,partId,true)],['在这里新建关联卡',()=>addOutletCard(owner,point,partId,false)]
-  ]);
+  revealPart(board.nodes.find(n=>n.id===card.id));
  }
  action('新建灵感卡',()=>newIdea());
  action('新建灵感文件夹',()=>createFrame('folder'));

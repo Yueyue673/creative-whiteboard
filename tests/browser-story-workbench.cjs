@@ -147,10 +147,9 @@ async function run(){
   assert.deepEqual(await state(),initial);
   const canvasRect=await frame.locator('#canvas').boundingBox();
   await pullOutlet('story-middle',{x:canvasRect.x+canvasRect.width*.92,y:canvasRect.y+canvasRect.height*.8});
-  await frame.getByText('在这里新建关联卡',{exact:true}).click();
-  const withCard=await state(),createdCard=withCard.nodes.at(-1),createdLink=withCard.edges.at(-1);
-  assert.deepEqual([createdLink.from,createdLink.fromSide,createdLink.to],['story-middle','bottom',createdCard.id]);
-  assert.equal(createdCard.storyParent,undefined);
+  const withCard=await state(),createdCard=withCard.nodes.at(-1);
+  assert.equal(createdCard.storyParent,'story-middle');
+  assert.deepEqual(withCard.edges,initial.edges);
   assert.equal(withCard.history,initial.history+1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');

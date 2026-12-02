@@ -240,6 +240,59 @@ async function exerciseTree(page,base){
   console.log('Verified a four-level fan, ancestry focus, independent manual wire visibility, persistent stack mode, and subtree drag.');
 }
 
+async function exerciseTracks(page,base){
+  const part=(id,title,order)=>({id,type:'frame',storyRole:'part',title,storyOrder:order,x:0,y:0,w:140,h:42});
+  const sample={format:'creative-board',version:1,name:'两条时间线',view:{x:70,y:75,z:1},storyOrigin:{x:0,y:0},
+    nodes:[part('one','开头',0),part('two','展开',1),part('three','结尾',2),
+      {id:'slip',type:'note',title:'风',storyParent:'two',storyFit:true,x:0,y:0,w:72,h:60}],
+    edges:[{id:'tie',from:'one',to:'slip',label:'风声先入'}]};
+  const url=base+'/api/boards/track-test',saved=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
+  assert(saved.ok);
+  await page.goto(base+'/?board=track-test');
+  const open=async()=>{
+    await page.waitForFunction(()=>pane(current())?.state()?.boardId==='track-test'&&!pane(current()).state().loading);
+    return (await (await page.evaluateHandle(()=>frames.get(current().id))).asElement()).contentFrame();
+  };
+  let f=await open();
+  const box=id=>f.locator('#nodes>[data-id="'+id+'"]').boundingBox();
+  const start=async id=>{const r=await box(id);await page.mouse.move(r.x+35,r.y+14);await page.mouse.down()};
+  const read=()=>f.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
+  const grab=(s,id)=>s.nodes.find(n=>n.id===id);
+  const initial=await read(),c=await f.locator('#canvas').boundingBox();
+  const far={x:c.x+400,y:c.y+365};
+  for(const cancel of [true,false]){
+    await start('two');await page.mouse.move(far.x,far.y,{steps:20});
+    assert.equal(await f.locator('.story-drop-status').textContent(),'独立时间线');
+    assert.deepEqual(await read(),initial);
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+    if(cancel)assert.deepEqual(await read(),initial);
+  }
+  let s=await read();
+  const separate=grab(s,'two'),key=separate.storyTrack.id;
+  assert.equal(grab(s,'slip').storyParent,'two');assert(separate.y>grab(s,'one').y+150);
+  assert.deepEqual(s.edges,sample.edges);
+  const r=await box('two');await start('three');
+  await page.mouse.move(r.x+r.width+12,r.y+14,{steps:20});
+  assert(await f.locator('.story-insert-guide').isVisible());
+  await page.mouse.up();s=await read();
+  assert.equal(grab(s,'three').storyTrack.id,key);assert.equal(grab(s,'three').y,separate.y);
+  assert(grab(s,'three').x>separate.x);
+  assert(await f.evaluate(()=>persist()));await page.reload();f=await open();
+  assert.deepEqual(await read(),s);
+  const home=await box('one');await start('three');await page.mouse.move(home.x+home.width+10,home.y+14,{steps:12});await page.mouse.up();
+  assert.equal(grab(await read(),'three').storyTrack,undefined);
+  await page.keyboard.press('Control+z');assert.deepEqual(await read(),s);
+  const x=c.x+700,y=c.y+300;
+  await page.mouse.click(x,y,{button:'right'});
+  await f.getByRole('menuitem',{name:'在这里新建独立 Part',exact:true}).click();
+  await f.locator('#nameInput').fill('备选剪法');await f.locator('#nameInput').press('Enter');
+  const added=(await read()).nodes.find(n=>n.title==='备选剪法');
+  assert(added?.storyTrack&&added.storyTrack.id!==key);
+  const at=await box(added.id);assert(Math.abs(at.x-x)<2&&Math.abs(at.y-y)<2);
+  console.log('Mouse verified detached timeline, cancel, attaching a second Part, rejoining, undo, reload and independent creation at the clicked position.');
+}
+
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-vertical-'));
   const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
@@ -262,6 +315,7 @@ async function run(){
     const page=await browser.newPage({viewport:{width:1360,height:900},reducedMotion:'reduce'});
     await exercise(page,base);
     await exerciseTree(page,base);
+    await exerciseTracks(page,base);
   }finally{
     if(browser)await browser.close();
     if(server.exitCode===null){server.kill();await new Promise(r=>server.once('exit',r));}

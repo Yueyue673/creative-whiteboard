@@ -5,6 +5,10 @@
  const role=node=>node?.type==='frame'&&['part','folder'].includes(node.storyRole)?node.storyRole:null;
  const canOwn=(parent,node)=>role(parent)==='part'?(role(node)==='part'||node.type!=='frame'):
   role(parent)==='folder'&&node.type!=='frame';
+ const trackOf=node=>{
+  const t=node?.storyTrack;
+  return t&&typeof t.id==='string'&&Number.isFinite(t.x)&&Number.isFinite(t.y)?t:null;
+ };
  const rank=node=>Number.isFinite(node.storyOrder)?node.storyOrder:0;
  const compare=(a,b)=>rank(a)-rank(b);
  const rect=(x,y,w,h)=>({x,y,w,h});
@@ -31,7 +35,13 @@
   for(const list of children.values())list.sort(compare);
   const roots=nodes.filter(node=>role(node)==='part'&&!parents.has(node.id)).sort(compare);
   const folders=nodes.filter(node=>role(node)==='folder');
-  return {byId,parents,children,roots,folders};
+  const tracks=new Map();
+  for(const root of roots){
+   const id=trackOf(root)?.id??null;
+   if(!tracks.has(id))tracks.set(id,[]);
+   tracks.get(id).push(root);
+  }
+  return {byId,parents,children,roots,folders,tracks};
  }
 
  function layout(nodes,origin,titleWidth){
@@ -110,10 +120,14 @@
    extentByPart.set(id,rect(x,y,entry.w,extent-y));
    return extent;
   }
-  let x=origin.x;
-  for(const [index,root] of tree.roots.map(node=>part(node)).entries()){
-   placePart(root,x,origin.y,String(index+1));
-   x+=root.w+partGap;
+  for(const roots of tree.tracks.values()){
+   const start=trackOf(roots[0])||origin;
+   let x=start.x;
+   for(const [index,node] of roots.entries()){
+    const root=part(node);
+    placePart(root,x,start.y,String(index+1));
+    x+=root.w+partGap;
+   }
   }
   return {...tree,boxes,numbers,columnsByOwner,extentByPart,childAxes,headerByPart};
  }
@@ -130,9 +144,9 @@
   return ids;
  }
 
- function sequence(tree,node,parentId,index){
+ function sequence(tree,node,parentId,index,track=trackOf(node)){
   const isPart=role(node)==='part';
-  const siblings=(parentId?tree.children.get(parentId)||[]:isPart?tree.roots:[])
+  const siblings=(parentId?tree.children.get(parentId)||[]:isPart?tree.tracks.get(track?.id??null)||[]:[])
    .filter(peer=>peer.id!==node.id&&(role(peer)==='part')===isPart);
   siblings.splice(index,0,node);
   return siblings;
@@ -144,10 +158,23 @@
   return Number.isFinite(length)?Math.min(180,Math.max(8,Math.round(length))):outletDrop;
  }
  function outlet(box,node){return {x:box.x+box.w/2,y:box.y+box.h+stemLength(node)}}
+ // All sockets use axial leads and the same small radius at a turn.
+ function wirePath(points){
+  let path='M '+points[0].x+' '+points[0].y;
+  for(let i=1;i<points.length-1;i++){
+   const prev=points[i-1],at=points[i],next=points[i+1];
+   const before=Math.hypot(prev.x-at.x,prev.y-at.y),after=Math.hypot(next.x-at.x,next.y-at.y);
+   if(!before||!after)continue;
+   const r=Math.min(7,before/2,after/2);
+   path+=' L '+(at.x+(prev.x-at.x)*r/before)+' '+(at.y+(prev.y-at.y)*r/before)+
+    ' Q '+at.x+' '+at.y+' '+(at.x+(next.x-at.x)*r/after)+' '+(at.y+(next.y-at.y)*r/after);
+  }
+  return path+' L '+points.at(-1).x+' '+points.at(-1).y;
+ }
  function fanPath(joint,x,y){
-  if(Math.abs(x-joint.x)<.01)return 'M '+joint.x+' '+joint.y+' V '+y;
-  const bend=(y-joint.y)*.46;
-  return 'M '+joint.x+' '+joint.y+' C '+joint.x+' '+(joint.y+bend)+' '+x+' '+(y-bend)+' '+x+' '+y;
+  const mid=(joint.y+y)/2;
+  return Math.abs(joint.x-x)<.01?'M '+joint.x+' '+joint.y+' V '+y:
+   wirePath([joint,{x:joint.x,y:mid},{x,y:mid},{x,y}]);
  }
  function branches(tree,boxes,moving,visible){
   const groups=[];
@@ -169,7 +196,7 @@
     bank=rect(left,top,right-left,bottom-top);
    }
    const taps=[];
-   const distributionY=bank&&(columns.length>1||columns[0]?.length>1)?bank.y+6:null;
+   const distributionY=bank&&(columns.length>1||columns[0]?.length>1)?Math.max(joint.y+5,bank.y-8):null;
    for(const column of columns){
     const cards=column.filter(node=>cardBoxes.has(node.id)&&(!visible||visible(id,node)))
      .map(node=>({id:node.id,box:cardBoxes.get(node.id)}));
@@ -221,5 +248,5 @@
    children.map((child,i)=>' M '+point(spine,joins[i])+' H '+child.x).join('');
  }
 
- window.whiteboardStoryLayout={role,canOwn,ownership,layout,descendants,sequence,contains,branches,hierarchy,outlet,outletDrop,stemLength,heading,maximumDepth};
+ window.whiteboardStoryLayout={role,canOwn,ownership,trackOf,layout,descendants,sequence,contains,branches,hierarchy,wirePath,outlet,outletDrop,stemLength,heading,maximumDepth};
 })();

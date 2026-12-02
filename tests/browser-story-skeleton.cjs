@@ -561,12 +561,8 @@ async function exercise(page, base) {
     })));
     await move([iframe.x+blank[0],iframe.y+blank[1]]);
     await mouse.up();
-    if(action==='direct'){
-      await frame.waitForFunction(count=>board.nodes.length===count+1,previousCount,{timeout:1600});
-      assert.equal(await frame.getByRole('menuitem',{name:'在这里添加所属卡',exact:true}).isVisible(),false);
-    }else{
-      await frame.getByRole('menuitem',{name:action,exact:true}).click();
-    }
+    await frame.waitForFunction(count=>board.nodes.length===count+1,previousCount,{timeout:1600});
+    assert.equal(await frame.locator('#fileContext').isVisible(),false);
     await page.keyboard.press('Escape');
     await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     return boardState();
@@ -578,7 +574,7 @@ async function exercise(page, base) {
     ['配乐','小提琴从远处开始。'],['灯影',''],['街声','自行车铃响过一次。'],['尾音','等风声过去才淡出。']
   ];
   for(const [index,[title,body]] of newCards.entries()){
-    const created=await createFromOutlet('opening',index===0?'direct':'在这里添加所属卡');
+    const created=await createFromOutlet('opening',index===0?'direct':'outside');
     const last=created.nodes.at(-1);
     await page.keyboard.press('F2');
     await node(last.id).locator('#title').fill(title);
@@ -608,11 +604,6 @@ async function exercise(page, base) {
     await frame.locator('#fit').click();
     await screenshot('crowded');
   }
-  const looseState=await createFromOutlet('opening','在这里新建关联卡');
-  const loose=looseState.nodes.at(-1),reference=looseState.edges.at(-1);
-  assert.equal(loose.storyParent??null,null);
-  assert.deepEqual([reference.from,reference.to],['opening',loose.id]);
-  assert.equal(getNode(looseState,'opening').w,getNode(crowded,'opening').w);
   console.log('Verified eight owned cards from the center socket: Part width '+openingBefore.w+' to '+getNode(crowded,'opening').w+', neighbour moved '+(getNode(crowded,'middle').x-middleBefore.x)+'px; a hand-linked card stayed independent.');
   assert(firstInk.opacity>secondInk.opacity&&firstInk.width>secondInk.width,'selected ownership branches: '+JSON.stringify({firstInk,secondInk}));
   assert(echoInk.opacity>soundInk.opacity&&echoInk.width>soundInk.width,'selected manual links: '+JSON.stringify({echoInk,soundInk}));

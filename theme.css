@@ -537,6 +537,9 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  padding-inline:12px 29px;clip-path:var(--archive-shoulder);
  background:var(--folio-stock);color:var(--archive-ink)
 }
+:root[data-appearance="archive-paper"] .node[data-story-role="part"]:not(.story-root):not(.active):not(.story-ancestor):not(.story-inspected-owner) .story-part-tab{
+ background:transparent;clip-path:none;padding-inline:9px 12px;color:#36483c;font-weight:600
+}
 :root[data-appearance="archive-paper"] .story-root .story-part-tab{
  background-color:var(--folio-tab);color:var(--folio-tab-ink)
 }
@@ -573,9 +576,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #nodes>.story-word .read-layout>h3{
  text-align:center;border:0;background:none
 }
-:root[data-appearance="archive-paper"] #nodes>.story-card.note .edit-scroll:has(>.cell-images,>textarea:not(.empty-field):nth-of-type(2))>textarea:first-of-type{
- background:repeating-linear-gradient(90deg,var(--paper-edge) 0 2px,transparent 2px 4px) left bottom 5px/100% 1px no-repeat
-}
+
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll .cell-images img{
  border-radius:0;outline:1px solid var(--paper-edge);outline-offset:-1px
 }
@@ -587,7 +588,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  order:-1;background:#373c32
 }
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .content-image:has(>.single-image)>textarea:first-of-type{
- font-family:var(--archive-display);background:repeating-linear-gradient(90deg,var(--paper-edge) 0 2px,transparent 2px 4px) left bottom 4px/100% 1px no-repeat
+ font-family:var(--archive-display)
 }
 :root[data-appearance="archive-paper"] #nodes>.node.story-drop-target{outline-color:var(--archive-guide)}
 :root[data-appearance="archive-paper"] .story-drop-slot{border-color:var(--archive-guide);background:#587d6d19}

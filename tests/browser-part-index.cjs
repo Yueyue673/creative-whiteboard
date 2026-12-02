@@ -63,7 +63,7 @@ async function checkOwnedOutletCard(page,frame,node){
  await pull();assert(await hint.isVisible(),'downward onto empty canvas previews an owned card');
  assert.deepEqual(await snapshot(),original,'the release hint creates no card');
  await page.mouse.move(canvas.x+canvas.width*.92,canvas.y+canvas.height*.8,{steps:6});
- assert(await hint.isHidden(),'moving sideways leaves the direct creation area');
+ assert(await hint.isVisible(),'a sideways pull offers the same card');
  await page.mouse.move(port.x+port.width/2,port.y+port.height+8,{steps:6});assert(await hint.isVisible());
  await page.keyboard.press('Escape');await page.mouse.up();
  assert(await hint.isHidden());assert.deepEqual(await snapshot(),original);
@@ -83,8 +83,7 @@ async function checkOwnedOutletCard(page,frame,node){
  await page.keyboard.press('Control+z');assert.deepEqual(await snapshot(),original);
  await page.mouse.move(port.x+port.width/2,port.y+port.height/2);await page.mouse.down();
  await page.mouse.move(canvas.x+canvas.width*.92,canvas.y+canvas.height*.8,{steps:12});await page.mouse.up();
- assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['在这里添加所属卡','在这里新建关联卡']);
- await menu.getByRole('menuitem',{name:'在这里添加所属卡',exact:true}).click();
+ assert.equal(await menu.isVisible(),false,'a sideways pull also creates one editable card directly');
  const card=await frame.evaluate(()=>{const n=board.nodes.find(item=>item.id===editorId);
   return {id:n?.id,parent:n?.storyParent,focus:document.activeElement.id,history:history.length};});
  assert.equal(card.parent,'story-light');assert.equal(card.focus,'title');
