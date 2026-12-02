@@ -170,23 +170,30 @@
   // Use the unexpanded arrangement each time. A nearby reference that
   // straddles a clip boundary extends that edge. Distant free notes stay
   // independent and cannot stretch a timeline across the canvas.
+  const laneLimits=new Map();
+  if(widthReferences.size)for(const roots of tree.tracks.values()){
+   for(const [i,root] of roots.entries()){
+    const prev=boxes.get(roots[i-1]?.id),next=boxes.get(roots[i+1]?.id);
+    laneLimits.set(root.id,{left:prev?prev.x+prev.w:-Infinity,right:next?.x??Infinity});
+   }
+  }
   for(const [id,refs] of references){
    const box=boxes.get(id);
    let rootId=id;
    while(tree.parents.has(rootId))rootId=tree.parents.get(rootId);
-   const row=tree.tracks.get(trackOf(tree.byId.get(rootId))?.id??null);
    let left=0,right=0;
    for(const [cardId,ref] of refs){
     if(!ref.viaMaterial)continue;
     const card=tree.byId.get(cardId);
-    if(card.y<box.y+heading||card.x>box.x+box.w+partGap||card.x+card.w<box.x-partGap)continue;
-    const center=card.x+card.w/2;
-    if(row.some(root=>{
-     const lane=boxes.get(root.id);
-     return root.id!==rootId&&center>=lane.x&&center<=lane.x+lane.w;
-    }))continue;
-    left=Math.max(left,box.x-card.x+inset);
-    right=Math.max(right,card.x+card.w+inset-box.x-box.w);
+    const center=card.x+card.w/2,limits=laneLimits.get(rootId);
+    const separation=Math.max(0,card.x-box.x-box.w,box.x-card.x-card.w);
+    // As a note leaves its lane, give back at most one unit of margin
+    // per unit of pointer travel. Measure against the unexpanded lanes
+    // so a displaced neighbour cannot pull the note back across a threshold.
+    const allowance=Math.max(0,Math.min(center-limits.left,limits.right-center,
+     card.y-box.y-heading,card.w+inset+partGap-Math.max(0,separation-partGap)));
+    left=Math.max(left,Math.min(allowance,box.x-card.x+inset));
+    right=Math.max(right,Math.min(allowance,card.x+card.w+inset-box.x-box.w));
    }
    if(left||right)margins.set(id,{left,right});
   }

@@ -278,8 +278,28 @@
    if(edge){focused.add(edge.from);focused.add(edge.to)}
   }
   const owners=new Set([...focused].filter(id=>!role(tree.byId.get(id))).map(id=>tree.parents.get(id)).filter(Boolean));
+  // Follow a loose reference through its immediate endpoint to that
+  // endpoint's Part. Do not fan out through the endpoint's other links.
+  const tracedCards=new Set(),linkedParts=new Set();
+  if(!referencesHidden&&focused.size){
+   const loose=new Set([...focused].filter(id=>!tree.parents.has(id)&&!role(tree.byId.get(id))));
+   function traceEndpoint(id){
+    if(isPart(tree.byId.get(id)))linkedParts.add(id);
+    else{
+     const parent=tree.parents.get(id);
+     if(!isPart(tree.byId.get(parent)))return;
+     tracedCards.add(id);
+     linkedParts.add(parent);
+    }
+   }
+   if(loose.size)for(const edge of board.edges){
+    if(edge.storyBranch||(edgeId&&edge.id!==edgeId))continue;
+    if(loose.has(edge.from))traceEndpoint(edge.to);
+    if(loose.has(edge.to))traceEndpoint(edge.from);
+   }
+  }
   const ancestry=new Map();
-  for(let child of new Set([...focused,...owners])){
+  for(let child of new Set([...focused,...owners,...linkedParts])){
    for(let parent=tree.parents.get(child);parent&&isPart(tree.byId.get(child));parent=tree.parents.get(child)){
     if(!ancestry.has(parent))ancestry.set(parent,new Set());
     ancestry.get(parent).add(child);
@@ -292,16 +312,16 @@
   for(const el of host.children){
    const id=el.dataset.id,parent=tree.parents.get(id);
    el.classList.toggle('story-material-in-focus',isPart(tree.byId.get(parent))&&!role(tree.byId.get(id))&&
-    (focused.has(parent)||focused.has(id)));
-   el.classList.toggle('story-inspected-owner',owners.has(id));
+    (focused.has(parent)||focused.has(id)||tracedCards.has(id)));
+   el.classList.toggle('story-inspected-owner',owners.has(id)||linkedParts.has(id));
    el.classList.toggle('story-ancestor',ancestry.has(id));
   }
   ownershipLines.classList.toggle('story-line-focus',focused.size>0);
   for(const group of ownershipLines.children){
    const owner=group.dataset.storyOwner,whole=focused.has(owner);
-   let related=whole;
+   let related=whole||linkedParts.has(owner);
    for(const branch of group.querySelectorAll('[data-story-card]')){
-    const active=whole||focused.has(branch.dataset.storyCard);
+    const active=whole||focused.has(branch.dataset.storyCard)||tracedCards.has(branch.dataset.storyCard);
     branch.classList.toggle('story-branch-muted',focused.size>0&&!active);
     branch.parentElement.classList.toggle('story-line-related',active);
     if(active)related=true;

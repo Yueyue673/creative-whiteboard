@@ -492,6 +492,10 @@ async function checkLooseMaterial(browser,base){
   const initial=await box('clip'),owned=await box('owned'),loose=await box('loose');
   assert.equal(Math.round(initial.x+initial.width-loose.x-loose.width),10);
   const x=loose.x+12,y=loose.y+14;
+  await page.mouse.move(x,y);
+  assert.equal(await frame.locator('.story-inspected-owner').getAttribute('data-id'),'clip');
+  assert.equal(await frame.locator('.story-material-in-focus').getAttribute('data-id'),'owned');
+  assert(await frame.locator('[data-edge="ref"]').evaluate(e=>e.classList.contains('story-line-related')));
   for(const cancel of [true,false]){
     await page.mouse.move(x,y);await page.mouse.down();
     for(const dx of [12,28]){
@@ -528,6 +532,35 @@ async function checkLooseMaterial(browser,base){
   const growth=spans[1].map((width,i)=>width-spans[0][i]);
   assert(growth[0]>0&&growth.every(amount=>amount===growth[0]),'material references expand child, parent and grandparent');
   await page.close();
+
+  const neighbours={...data,nodes:[...data.nodes,part('next',1)]};
+  const seeded=await fetch(base+'/api/boards/reference-between-parts',{method:'PUT',
+    headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(neighbours)});
+  assert(seeded.ok);
+  const other=await browser.newPage({viewport:{width:1280,height:850}});
+  await other.goto(base+'/?board=reference-between-parts');
+  await other.waitForFunction(()=>pane(current())?.state()?.boardId==='reference-between-parts'&&!pane(current()).state().loading);
+  const canvas=await(await other.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const bounds=id=>canvas.locator('#nodes>[data-id="'+id+'"]').boundingBox();
+  const card=await bounds('loose'),start=await bounds('clip');
+  let previous=start;
+  await other.mouse.move(card.x+12,card.y+14);await other.mouse.down();
+  for(let dx=6;dx<=120;dx+=6){
+    await other.mouse.move(card.x+12+dx,card.y+14);
+    const clip=await bounds('clip'),next=await bounds('next');
+    assert(Math.abs(clip.width-previous.width)<=6.1,'one pointer step cannot collapse an entire clip');
+    assert(Math.abs(next.x-clip.x-clip.width-26)<1,'neighbour retains its gutter at every step');
+    previous=clip;
+  }
+  assert(previous.width<start.width);
+  assert(Math.abs((await bounds('loose')).x-card.x-120)<1);
+  await other.mouse.up();
+  assert.deepEqual(await bounds('clip'),previous);
+  assert.deepEqual(await canvas.evaluate(()=>board.edges),neighbours.edges);
+  await other.keyboard.press('Control+z');
+  assert.deepEqual(await bounds('clip'),start);
+  assert.deepEqual(await bounds('loose'),card);
+  await other.close();
 }
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-socket-trial-'));
