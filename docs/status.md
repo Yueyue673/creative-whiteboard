@@ -2,9 +2,11 @@
 
 ## 先确认你使用的版本
 
+要在自己的电脑上使用创作节点，请从[最新版下载页](https://github.com/Yueyue673/creative-whiteboard/releases/latest)取本机版 ZIP。下载包对应发布页上的标签。GitHub 首页的 `main`、已部署的网站和电脑上原来解压的程序，各自有自己的版本。
+
 本页汇集这份源码中保留的改动。开始使用前，先按手里的版本选择入口；下面的详细记录不代表默认下载版、网站和私人安装已经一同更新。
 
-**已验证的开发源码：** [查看584e7c4的完整源码](https://github.com/Yueyue673/creative-whiteboard/tree/584e7c4535ff2a7b01a0bcc6642ff4bbe52119e0)。[草稿 PR #50](https://github.com/Yueyue673/creative-whiteboard/pull/50)仍保留，尚未合入默认分支；默认下载版、网站和私人安装需分别确认版本。
+**2026 年 11 月的开发验证记录**见 [584e7c4 的完整源码](https://github.com/Yueyue673/creative-whiteboard/tree/584e7c4535ff2a7b01a0bcc6642ff4bbe52119e0)和[草稿 PR #50](https://github.com/Yueyue673/creative-whiteboard/pull/50)。
 
 截至2026-11-04，准确提交584e7c4的[Checks](https://github.com/Yueyue673/creative-whiteboard/actions/runs/41765297586)中，4项Windows/Linux矩阵作业及完整305项浏览器任务全部通过；报告未中断，任务名称和顺序与该提交的清单一致。[Hosted Linux](https://github.com/Yueyue673/creative-whiteboard/actions/runs/41765336840)也通过。这些结果证明该提交的开发检查范围，网站与私人安装尚未随此次验证更新；实际部署和实体设备体验仍需分别核对。
 

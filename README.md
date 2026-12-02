@@ -7,7 +7,7 @@
 在浏览器里打开创作白板，把便签、图片、文件和表格摆在一起，用线连起相关内容。想把几张卡留给下次用，就一起存进**内容库**，用时再取一份副本。本机版需要 **Python 3.10 或更新版本**和 **Chrome 或 Edge**。不用注册，资料默认存在自己的电脑上。
 
 <p align="center">
-  <a href="https://github.com/Yueyue673/creative-whiteboard/archive/refs/heads/main.zip"><strong>下载本机版</strong></a> ·
+  <a href="https://github.com/Yueyue673/creative-whiteboard/releases/latest"><strong>下载最新本机版</strong></a> ·
   <a href="#三步开始">三步开始</a> ·
   <a href="docs/usage.md">使用说明</a> ·
   <a href="docs/status.md">版本区别</a> ·
@@ -18,6 +18,12 @@
   <source media="(max-width: 600px)" srcset="docs/brand/reuse-paper-cover-mobile.png">
   <img src="docs/brand/reuse-paper-cover.png" alt="创作白板：这一组，下次接着用。纸面概念插画展示便签、表格与连线整组收存，在新白板取出副本继续；不是软件界面。">
 </picture>
+
+## 排一段片子
+
+新建一张白板，打开左上角的「创作节点」，选「放入创作样例」。试着把一个 Part（片段）拖到相邻两段之间，再从它底部的接头拉一张便签，写下这段要用的声音。拖动整段时，可以看到镜头和便签一起换位置。
+
+想试已有片段的嵌套，把下载包里的 [《退钥匙》](examples/return-keys-story.json) 拖进一张空白板，再把「门还开着」移入「清点最后一遍」。[创作节点操作说明](docs/story-workbench.md)
 
 ## 留下这一组，下次接着用
 
@@ -47,9 +53,9 @@
 
 第一次启动想对照截图，可以看[图文入门](docs/start.md)。先安装 [Python 3.10 或更新版本](https://www.python.org/downloads/)，准备好 Chrome 或 Edge。
 
-**1. 下载并解压。** [下载项目 ZIP](https://github.com/Yueyue673/creative-whiteboard/archive/refs/heads/main.zip)，解压到自己的文件夹。
+**1. 下载并解压。** 打开[最新版下载页](https://github.com/Yueyue673/creative-whiteboard/releases/latest)，在 Assets 中下载以 `creative-whiteboard-local-` 开头的 ZIP，完整解压到单独的文件夹。更新时先保留旧程序及其 `data/`。
 
-**2. 启动。** 在 Windows 上，项目文件夹里如果有 `启动白板.cmd`，双击它。服务启动后会尝试打开浏览器，用白板时请让启动窗口开着。[启动遇到问题时怎么办](docs/local-start-entry.md)
+**2. 启动。** Windows 用户双击解压后的 `启动白板.cmd`。用白板时让启动窗口开着。[启动遇到问题时怎么办](docs/local-start-entry.md)
 
 其他平台，或文件夹里没有这个入口时，在项目文件夹打开终端，运行：
 
@@ -65,7 +71,7 @@ python server.py
 <summary>习惯使用 Git？</summary>
 
 ```sh
-git clone https://github.com/Yueyue673/creative-whiteboard.git
+git clone --branch v2026.12.02 https://github.com/Yueyue673/creative-whiteboard.git
 cd creative-whiteboard
 python server.py
 ```
