@@ -10,6 +10,56 @@
  const ownershipLines=document.createElementNS(svgNS,'g');
  ownershipLines.classList.add('story-ownership-lines');
  $('edgePaths').before(ownershipLines);
+ const timelines=new Map();
+ const railHeight=22;
+ let railTree=null,railsEditable=false;
+ function drawTimelines(tree){
+  const editable=enabled();
+  if(railTree===tree&&editable===railsEditable)return;
+  railTree=tree;railsEditable=editable;
+  for(const [id,rail] of timelines)if(!tree?.tracks.has(id)){rail.remove();timelines.delete(id)}
+  if(!tree)return;
+  for(const [id,parts] of tree.tracks){
+   let rail=timelines.get(id);
+   if(!rail){
+    rail=document.createElement('div');
+    rail.className='story-timeline';
+    rail.setAttribute('role','group');
+    rail.innerHTML='<span class="story-timeline-grip" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg>时间线</span>';
+    rail.onpointerdown=event=>{
+     if(event.button!==0||space||canvas.classList.contains('hand-tool')||gesture||!enabled())return;
+     event.preventDefault();event.stopPropagation();
+     rail.focus({preventScroll:true});
+     const base=currentLayout();
+     gesture={pointerId:event.pointerId,start:worldPoint(event.clientX,event.clientY),points:base.tracks.get(id),wholeTrack:true};
+     beginGroupMove(gesture,base);
+     document.body.classList.add('canvas-gesture');canvas.setPointerCapture(event.pointerId);
+    };
+    rail.onkeydown=event=>{
+     const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+     if(!delta||gesture||!enabled())return;
+     event.preventDefault();event.stopPropagation();
+     const prefs=window.whiteboardNavigation.read(),step=event.shiftKey?prefs.bigNudge:prefs.nudge;
+     const base=currentLayout(),g={start:{x:0,y:0},points:base.tracks.get(id),changed:true,wholeTrack:true};
+     beginGroupMove(g,base);
+     moveGroup(g,{x:delta[0]*step,y:delta[1]*step});
+     finishGroup(g,false);
+    };
+    world.append(rail);timelines.set(id,rail);
+   }
+   const first=tree.boxes.get(parts[0].id),last=tree.boxes.get(parts.at(-1).id);
+   setRect(rail,{x:first.x,y:first.y-railHeight-2,w:last.x+last.w-first.x,h:railHeight});
+   rail.tabIndex=editable?0:-1;
+   rail.title=editable?'拖动整条时间线 · 方向键微调':'时间线';
+   rail.setAttribute('aria-label','时间线 · '+parts[0].title);
+   while(rail.children.length>parts.length)rail.lastElementChild.remove();
+   for(let i=1;i<parts.length;i++){
+    const cut=rail.children[i]||rail.appendChild(document.createElement('i'));
+    const left=tree.boxes.get(parts[i-1].id),right=tree.boxes.get(parts[i].id);
+    cut.style.left=((left.x+left.w+right.x)/2-first.x)+'px';
+   }
+  }
+ }
  const marker=document.createElement('div');
  marker.className='story-drop-slot';
  marker.hidden=true;
@@ -118,6 +168,7 @@
  }
  const routingChannels=new Map();
  function showOwnership(result,boxes=result.boxes){
+  drawTimelines(result);
   paintedTree=result;paintedBoxes=boxes;lastFocus=null;
   const previous=connectorBoard===board?implicitEdges:new Map();
   connectorBoard=board;implicitEdges=new Map();ownedRoutes=new Map();branchCards=new Map();
@@ -380,6 +431,7 @@
   if(!anyStory()){
    paintedTree=null;paintedBoxes=null;lastFocus=null;routingChannels.clear();previewHiddenBranches.clear();
    $('edgePaths').classList.remove('story-line-focus');
+   drawTimelines(null);
    if(ownershipLines.firstChild)ownershipLines.replaceChildren();
    return beforeDraw();
   }
@@ -904,8 +956,8 @@
   render();change();
  }
  // Use one unpublished placement for selected Parts, descendants, cards and wires.
- function beginGroupMove(g){
-  const base=currentLayout(),ids=new Set(g.points.map(p=>p.id));
+ function beginGroupMove(g,base=currentLayout()){
+  const ids=new Set(g.points.map(p=>p.id));
   for(const id of [...ids])for(const child of descendants(base,id))ids.add(child);
   const roots=[...ids].filter(id=>!ids.has(base.parents.get(id))).map(id=>base.byId.get(id));
   const rows=new Map();
@@ -934,7 +986,8 @@
    const first=row.members[0],start={x:first.x+dx,y:first.y+dy};
    if(row.id===null)g.nextOrigin=start;
    for(const [i,n] of row.members.entries()){
-    const copy=edits.get(n.id);setPartTrack(copy,row.id===null?null:{id:row.id,...start});copy.storyOrder=i;
+    const copy=edits.get(n.id);setPartTrack(copy,row.id===null?null:{id:row.id,...start});
+    if(!g.wholeTrack)copy.storyOrder=i;
    }
   }
   g.edits=edits;

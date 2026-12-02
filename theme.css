@@ -533,15 +533,21 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  font-size:18px;font-weight:650
 }
 :root[data-appearance="archive-paper"] .story-part-tab{
- display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:top;
- padding-inline:12px 29px;clip-path:var(--archive-shoulder);
+ display:block;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+ border-radius:3px;padding-inline:13px;line-height:30px;
  background:var(--folio-stock);color:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] .node[data-story-role="part"]:not(.story-root):not(.active):not(.story-ancestor):not(.story-inspected-owner) .story-part-tab{
- background:transparent;clip-path:none;padding-inline:9px 12px;color:#36483c;font-weight:600
+ background:#dbe3dc;color:#33493f;box-shadow:inset 3px 0 #829a8a;font-weight:600
+}
+:root[data-appearance="archive-paper"] .story-timeline{color:#65796d}
+:root[data-appearance="archive-paper"] .story-timeline-grip{background:#eeeee5}
+:root[data-appearance="archive-paper"] .story-has-children .story-part-tab::before{
+ content:"";display:inline-block;width:9px;height:7px;margin-right:8px;vertical-align:2px;border:1px solid currentColor;
+ box-shadow:-2px 2px 0 -1px var(--folio-tab),-3px 3px 0 -1px currentColor
 }
 :root[data-appearance="archive-paper"] .story-root .story-part-tab{
- background-color:var(--folio-tab);color:var(--folio-tab-ink)
+ background-color:#394b45;color:#faf8f0;box-shadow:inset 3px 0 #889d8e
 }
 :root[data-appearance="archive-paper"] #nodes>.node:is(.active,.story-ancestor,.story-inspected-owner) .story-part-tab{
  background-color:var(--archive-guide);color:var(--archive-paper)

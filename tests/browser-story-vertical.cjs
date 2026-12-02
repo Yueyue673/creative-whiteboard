@@ -253,8 +253,12 @@ async function exerciseTracks(page,base){
   const part=(id,title,order)=>({id,type:'frame',storyRole:'part',title,storyOrder:order,x:0,y:0,w:140,h:42});
   const sample={format:'creative-board',version:1,name:'两条时间线',view:{x:70,y:75,z:1},storyOrigin:{x:0,y:0},
     nodes:[part('one','开头',0),part('two','展开',1),part('three','结尾',2),
+      {...part('inside','拉开窗',0),storyParent:'two'},
+      {id:'glass',type:'note',title:'玻璃微响',storyParent:'inside',x:0,y:0,w:96,h:50},
+      {id:'loose',type:'note',title:'备选声',x:640,y:160,w:96,h:50},
       {id:'slip',type:'note',title:'风',storyParent:'two',storyFit:true,x:0,y:0,w:72,h:60}],
-    edges:[{id:'tie',from:'one',to:'slip',label:'风声先入'}]};
+    edges:[{id:'tie',from:'one',to:'slip',label:'风声先入'},
+      {id:'ref',from:'three',to:'loose',label:'备选'}]};
   const url=base+'/api/boards/track-test',saved=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
   assert(saved.ok);
   await page.goto(base+'/?board=track-test');
@@ -289,6 +293,42 @@ async function exerciseTracks(page,base){
   assert(grab(s,'three').x>separate.x);
   assert(await f.evaluate(()=>persist()));await page.reload();f=await open();
   assert.deepEqual(await read(),s);
+  const track=()=>f.getByRole('group',{name:'时间线 · 展开',exact:true});
+  const members=['two','three','inside','glass','slip'],stationary=['one','loose'];
+  const bounds=async ids=>Object.fromEntries(await Promise.all(ids.map(async id=>[id,await box(id)])));
+  const positions=await bounds([...members,...stationary]);
+  for(const cancel of [true,false]){
+    const rail=await track().boundingBox();
+    const x=rail.x+rail.width/2,y=rail.y+rail.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-42,y-34,{steps:9});
+    const preview=await bounds([...members,...stationary]);
+    for(const id of members){
+      assert(Math.abs(preview[id].x-positions[id].x+42)<1&&Math.abs(preview[id].y-positions[id].y+34)<1,'track preview '+id);
+    }
+    for(const id of stationary)assert.deepEqual(preview[id],positions[id]);
+    assert.deepEqual(await read(),s,'track preview is transient');
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+    if(cancel)assert.deepEqual(await bounds([...members,...stationary]),positions);
+    else{
+      assert.deepEqual(await bounds([...members,...stationary]),preview);
+      const committed=await read();assert.deepEqual(committed.edges,s.edges);
+      await page.keyboard.press('Control+z');assert.deepEqual(await read(),s);
+      await page.keyboard.press('Control+Shift+z');assert.deepEqual(await read(),committed);
+      assert(await f.evaluate(()=>persist()));await page.reload();f=await open();
+      assert.deepEqual(await read(),committed);s=committed;
+    }
+  }
+  await track().focus();await page.keyboard.press('ArrowLeft');
+  assert.equal(grab(await read(),'two').x,grab(s,'two').x-1);
+  await page.keyboard.press('Control+z');assert.deepEqual(await read(),s);
+  const main=f.getByRole('group',{name:'时间线 · 开头',exact:true});
+  const origin=await f.evaluate(()=>clone(board.storyOrigin));
+  await main.focus();await page.keyboard.press('Shift+ArrowDown');
+  assert.equal(await f.evaluate(()=>board.storyOrigin.y),origin.y+10);
+  assert.equal(grab(await read(),'one').y,grab(s,'one').y+10);
+  assert.deepEqual(grab(await read(),'two'),grab(s,'two'));
+  await page.keyboard.press('Control+z');assert.deepEqual(await read(),s);
   const home=await box('one');await start('three');await page.mouse.move(home.x+home.width+10,home.y+14,{steps:12});await page.mouse.up();
   assert.equal(grab(await read(),'three').storyTrack,undefined);
   await page.keyboard.press('Control+z');assert.deepEqual(await read(),s);

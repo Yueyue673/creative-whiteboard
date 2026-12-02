@@ -1,3 +1,16 @@
+.story-timeline{
+ position:absolute;box-sizing:border-box;display:flex;align-items:center;user-select:none;touch-action:none;
+ color:var(--ui-muted,#596866);cursor:grab;pointer-events:auto;isolation:isolate
+}
+.story-timeline::before{content:"";position:absolute;left:4px;right:1px;top:50%;border-top:1px solid currentColor;opacity:.65;z-index:-1}
+.story-timeline::after{content:"";position:absolute;right:1px;top:50%;width:5px;height:5px;border:solid currentColor;border-width:1px 1px 0 0;transform:translateY(-50%) rotate(45deg)}
+.story-timeline i{position:absolute;top:50%;height:7px;border-left:1px solid currentColor;pointer-events:none}
+.story-timeline-grip{display:inline-flex;align-items:center;gap:5px;padding:1px 7px 2px 4px;border:1px solid currentColor;border-radius:3px;
+ background:var(--ui-panel,#f6f5ef);font:600 11px/14px "Segoe UI","Microsoft YaHei",sans-serif;white-space:nowrap;pointer-events:none}
+.story-timeline-grip svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.2;fill:none}
+.story-timeline:hover,.story-timeline:focus-visible{color:var(--connector-focus-ink,currentColor)}
+.story-timeline:focus-visible{outline:1px dashed currentColor;outline-offset:2px}
+.canvas-gesture .story-timeline{cursor:grabbing}
 .story-tools{position:absolute;top:12px;left:12px;z-index:12;color:var(--ui-text,#262d2f)}
 #canvas:where(:not(:has(#nodes > [data-story-role]))) .story-tools{top:4px}
 @media(min-width:700px){

@@ -58,13 +58,13 @@ async function run(){
   const folio=await paper.evaluate(el=>{
    const tab=el.querySelector('.story-part-tab'),style=getComputedStyle(tab),panel=getComputedStyle(el,'::before');
    const label=tab.getBoundingClientRect(),frame=el.getBoundingClientRect();
-   return {shape:style.clipPath,ink:style.color,tab:style.backgroundColor,panel:panel.backgroundColor,
-    ruleBelow:parseFloat(panel.height)===1&&label.bottom<=frame.top+parseFloat(panel.top)+1,compact:label.width<frame.width};
+   return {radius:parseFloat(style.borderRadius),ink:style.color,tab:style.backgroundColor,panel:panel.backgroundColor,
+    ruleBelow:parseFloat(panel.height)===1&&label.bottom<=frame.top+parseFloat(panel.top)+1,spansClip:Math.abs(label.width-frame.width)<=2};
   });
-  assert.match(folio.shape,/^(shape|polygon)\(/);
+  assert(folio.radius>0);
   assert.notEqual(folio.ink,folio.tab);
   assert.notEqual(folio.tab,folio.panel);
-  assert(folio.ruleBelow&&folio.compact,'the leaf title uses only its text width above the full-width ownership rule');
+  assert(folio.ruleBelow&&folio.spansClip,'the clip spans the full segment width above its outlet');
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.equal(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
