@@ -1,6 +1,6 @@
 from pathlib import Path
 from urllib.parse import urlparse,unquote,quote
-import json,hashlib,mimetypes,os,re,threading,uuid
+import json,hashlib,mimetypes,os,re,threading,uuid,time
 from workflow_backend import snapshot
 from library_folders import read_catalog, with_folder_ids, validate_folder_ids, capture_destination, resolve_destination, import_result
 from app_paths import APP_ROOT, DATA_ROOT
@@ -10,10 +10,25 @@ FILES=ROOT/'素材文件'
 LOCK=threading.Lock()
 def data():
  return json.loads(INDEX.read_text(encoding='utf-8')) if INDEX.exists() else {'version':1,'folders':[],'assets':[]}
+def _replace_catalog(tmp,previous):
+ # Windows readers can briefly prevent an otherwise atomic replacement.
+ # Keep both files intact, wait at most 300ms, and stop if a later catalog appears.
+ delays=iter((.02,.04,.08,.16))
+ while True:
+  try:os.replace(tmp,INDEX);return
+  except PermissionError as error:
+   delay=next(delays,None)
+   if getattr(error,'winerror',None) not in (5,32):raise
+   if delay is None:raise ValueError('内容库暂时无法完成写入，请稍后再保存。') from error
+   time.sleep(delay)
+   current=INDEX.read_bytes() if INDEX.exists() else None
+   if current!=previous:raise ValueError('素材目录在等待写入时已有新内容，请刷新内容库后再操作。')
+
 def save(d):
  normalized=with_folder_ids(d,data());d.clear();d.update(normalized)
- if INDEX.exists():snapshot('library','catalog',INDEX.read_bytes())
- raw=json.dumps(d,ensure_ascii=False,indent=2).encode('utf-8');tmp=INDEX.with_suffix('.tmp');tmp.write_bytes(raw);os.replace(tmp,INDEX);return hashlib.sha256(raw).hexdigest()
+ previous=INDEX.read_bytes() if INDEX.exists() else None
+ if previous is not None:snapshot('library','catalog',previous)
+ raw=json.dumps(d,ensure_ascii=False,indent=2).encode('utf-8');tmp=INDEX.with_suffix('.tmp');tmp.write_bytes(raw);_replace_catalog(tmp,previous);return hashlib.sha256(raw).hexdigest()
 def kind(path):return mimetypes.guess_type(str(path))[0] or 'application/octet-stream'
 class AssetMixin:
  def asset_get(self,p):
@@ -86,6 +101,7 @@ class AssetMixin:
     if not isinstance(a,dict) or not re.fullmatch(r'[a-zA-Z0-9_-]+',a.get('id','')) or a['id'] in ids or not all(isinstance(a.get(k),str) for k in ['title','path','folder']):raise ValueError('素材信息无效')
     ids.add(a['id'])
    if any(not isinstance(f,str) for f in d['folders']):raise ValueError('文件夹格式无效')
+   if any('attachmentBoard' in a and (not isinstance(a['attachmentBoard'],str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',a['attachmentBoard'])) for a in d['assets']):raise ValueError('附件来源编号无效')
    validate_folder_ids(d)
    with LOCK:
     etag=hashlib.sha256(INDEX.read_bytes()).hexdigest() if INDEX.exists() else 'new'
@@ -139,6 +155,8 @@ class AssetMixin:
    if not 0<length<=256*1024*1024:raise ValueError('直接上传最多256MB；更大的素材请使用“导入 → 引用本地文件”')
    name=Path(unquote(self.headers.get('X-File-Name','文件'))).name
    folder=unquote(self.headers.get('X-Folder',''))
+   attachment_board=self.headers.get('X-Attachment-Board','')
+   if attachment_board and not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',attachment_board):raise ValueError('附件来源编号无效')
    with LOCK:target=capture_destination(data(),folder,self.headers.get('X-Folder-Id'))
    ident=uuid.uuid4().hex;ext=Path(name).suffix[:20];FILES.mkdir(exist_ok=True);f=FILES/(ident+ext)
    content_hash=hashlib.sha256()
@@ -149,6 +167,7 @@ class AssetMixin:
      if not chunk:raise ValueError('上传未完成')
      stream.write(chunk);content_hash.update(chunk);remaining-=len(chunk)
    item={'id':ident,'title':name,'path':str(f),'folder':folder,'mime':kind(f),'notes':'','tags':[],'size':length,'contentHash':content_hash.hexdigest(),'contentMtime':f.stat().st_mtime_ns}
+   if attachment_board:item['attachmentBoard']=attachment_board
    with LOCK:
     d=data();folder,missing=resolve_destination(d,target);item['folder']=folder;match=None
     for a in d['assets']:
@@ -157,7 +176,7 @@ class AssetMixin:
      if old.parent.resolve()==FILES.resolve() and old.is_file() and old.stat().st_size==length and a.get('contentMtime')==old.stat().st_mtime_ns:match=a;break
     if match:
      f.unlink()
-     same=next((a for a in d['assets'] if not a.get('archived') and a.get('path')==match['path'] and a.get('title')==name and a.get('folder')==folder),None)
+     same=next((a for a in d['assets'] if not a.get('archived') and a.get('path')==match['path'] and a.get('title')==name and a.get('folder')==folder and a.get('attachmentBoard','')==attachment_board),None)
      if same:self.reply(200,import_result(same,d,missing));return
      item['path']=match['path'];item['contentMtime']=match['contentMtime']
     d['assets'].append(item)

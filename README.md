@@ -4,10 +4,10 @@
 
 <h1 align="center">创作白板</h1>
 
-创作白板是在浏览器里使用的笔记和资料整理工具。把便签、图片、文件和表格放到同一张白板，移动位置、连起相关内容。整理好的一组内容可以存进**内容库**，下次取出副本继续用。下载后在自己的电脑上启动，需要 **Python 3.10 或更新版本**及 **Chrome / Edge**；本机版无需账号，内容默认保存在电脑上。
+在浏览器里打开创作白板，把便签、图片、文件和表格摆在一起，用线连起相关内容。想把几张卡留给下次用，就一起存进**内容库**，用时再取一份副本。本机版需要 **Python 3.10 或更新版本**和 **Chrome 或 Edge**。不用注册，资料默认存在自己的电脑上。
 
 <p align="center">
-  <a href="https://github.com/Yueyue673/creative-whiteboard/archive/refs/heads/main.zip"><strong>下载本机版</strong></a> ·
+  <a href="https://github.com/Yueyue673/creative-whiteboard/releases/latest"><strong>下载最新本机版</strong></a> ·
   <a href="#三步开始">三步开始</a> ·
   <a href="docs/usage.md">使用说明</a> ·
   <a href="docs/status.md">版本区别</a> ·
@@ -19,37 +19,45 @@
   <img src="docs/brand/reuse-paper-cover.png" alt="创作白板：这一组，下次接着用。纸面概念插画展示便签、表格与连线整组收存，在新白板取出副本继续；不是软件界面。">
 </picture>
 
+## 排一段片子
+
+新建一张白板，打开左上角的「创作节点」，选「放入创作样例」。试着把一个 Part（片段）拖到相邻两段之间，再从它底部的接头拉一张便签，写下这段要用的声音。拖动整段时，可以看到镜头和便签一起换位置。
+
+想试已有片段的嵌套，把下载包里的 [《退钥匙》](examples/return-keys-story.json) 拖进一张空白板，再把「门还开着」移入「清点最后一遍」。[创作节点操作说明](docs/story-workbench.md)
+
 ## 留下这一组，下次接着用
 
-为一段画面记下问题、观察，再列一张镜头表。下次还想用这组结构，可以把它留下来。下面用仓库自带的演示示例，将内容保存为「观察与分镜」，再取出来继续用：
+仓库自带的示例里，有关于一段画面的提问、观察和镜头表。想在下一张白板上接着用，可以把它们一起存为「观察与分镜」。
 
 1. 在白板上选中要留下的内容，点「保存到库」，给这组内容起个名字。
-2. 打开另一张白板，在内容库选中刚保存的资源，按 **Ctrl＋Enter** 整组放入；也可以从库里拖进画布。
-3. 在新白板上继续修改。便签、表格和内部连线一起带过来，原白板与库中原件不会被这些修改自动覆盖。
+2. 打开另一张白板，在内容库选中「观察与分镜」，按 **Ctrl＋Enter** 整组放入，或直接拖进画布。
+3. 便签、表格和它们之间的连线会一起出现。在新白板上改这份副本，原白板和库中原件都保留原样。
 
 需要把修改带回原件时，再从副本的「来源与版本」查看差异，决定更新哪一边。
 
-![演示示例：左侧内容库保留“观察与分镜”原件，右侧已把同一组便签、表格和连线放进“下一次创作”白板。](docs/screenshots/readme-reuse.png)
+![左侧内容库中的「观察与分镜」，以及右侧「下一次创作」白板上的副本。](docs/screenshots/readme-reuse.png)
 
-<sub>真实本机版界面，使用仓库公开示例演示。图中的四块内容与三条连线已整组复用，库中原件保留。</sub>
+<sub>本机版截图。公开示例里的四块内容和三条连线一起复制到了新白板。</sub>
 
 [跟着做：保存一组内容 → 放到新白板 → 回看来源](docs/reuse.md)
 
 ## 看着原资料，继续写自己的这一份
 
-写新记录时，还想参考旧资料。先打开原白板和副本，再点右上角「左右分栏」：左边看原资料，右边编辑自己的这一份，不必来回切窗口。便签写长了，也可以展开编辑，再回到原来的位置。
+先打开原白板，再打开存有副本的白板，点右上角「左右分栏」。这样就能对着左边的资料，在右边写新记录。便签写长了可以展开，写完回到刚才的位置。
 
-![演示示例：左边是原白板，右边正在编辑新白板上的副本；新增的“这一份可以独立修改”只出现在右边。](docs/screenshots/readme-compare.png)
+![分栏截图。左边是原白板，右边的副本多了一句「这一份可以独立修改」。](docs/screenshots/readme-compare.png)
 
 <sub>同一份公开示例：右边输入、撤销和重做后再保存，左边原文与内容库原件保持不变。</sub>
 
 ## 三步开始
 
-本机版不需要账号。第一次运行也可以跟着 [图文入门](docs/start.md) 完成。先安装 [Python 3.10 或更新版本](https://www.python.org/downloads/)，并准备 Chrome 或 Edge。
+第一次启动想对照截图，可以看[图文入门](docs/start.md)。先安装 [Python 3.10 或更新版本](https://www.python.org/downloads/)，准备好 Chrome 或 Edge。
 
-**1. 下载并解压。** [下载项目 ZIP](https://github.com/Yueyue673/creative-whiteboard/archive/refs/heads/main.zip)，解压到自己的文件夹。
+**1. 下载并解压。** 打开[最新版下载页](https://github.com/Yueyue673/creative-whiteboard/releases/latest)，在 Assets 中下载以 `creative-whiteboard-local-` 开头的 ZIP，完整解压到单独的文件夹。更新时先保留旧程序及其 `data/`。
 
-**2. 启动。** 在解压后的项目文件夹打开终端，运行：
+**2. 启动。** Windows 用户双击解压后的 `启动白板.cmd`。用白板时让启动窗口开着。[启动遇到问题时怎么办](docs/local-start-entry.md)
+
+其他平台，或文件夹里没有这个入口时，在项目文件夹打开终端，运行：
 
 ```sh
 python server.py
@@ -57,13 +65,13 @@ python server.py
 
 系统使用 `python3` 时，改为 `python3 server.py`。使用白板时保留这个终端窗口。
 
-**3. 在浏览器打开。** 访问 [http://127.0.0.1:18746/](http://127.0.0.1:18746/)，双击空白处写第一张便签。想先试试看，可以把项目里的 [examples/getting-started.json](examples/getting-started.json) 拖入画布，移动、编辑和连接其中的内容。
+**3. 写第一张便签。** 页面打开后，双击空白处开始写。浏览器没有自动打开时，按启动窗口显示的地址访问白板，默认是 [http://127.0.0.1:18746/](http://127.0.0.1:18746/)。想先试试看，可以把项目里的 [examples/getting-started.json](examples/getting-started.json) 拖入画布，移动、编辑和连接其中的内容。
 
 <details>
 <summary>习惯使用 Git？</summary>
 
 ```sh
-git clone https://github.com/Yueyue673/creative-whiteboard.git
+git clone --branch v2026.12.02 https://github.com/Yueyue673/creative-whiteboard.git
 cd creative-whiteboard
 python server.py
 ```
@@ -94,7 +102,7 @@ python server.py
 
 ## 反馈与参与
 
-遇到问题，欢迎 [提交 Issue](https://github.com/Yueyue673/creative-whiteboard/issues)，写清楚想完成什么、怎样操作、实际发生了什么。截图请先去掉私人材料。欢迎改进文档、报告问题或提交代码：[参与开发](CONTRIBUTING.md)。
+遇到问题可以[提交 Issue](https://github.com/Yueyue673/creative-whiteboard/issues)，写下你想做什么、点了哪里、看到了什么。附截图前请去掉私人材料。想改文档或提交代码，可以看[参与开发](CONTRIBUTING.md)。
 
 <details>
 <summary>English</summary>

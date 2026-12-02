@@ -24,6 +24,17 @@
  }
  function sync(panel){
   const root=list(panel),items=rows(panel);
+  const up=$(panel==='manager'?'boardUp':'assetUp');
+  up.textContent='上一级';up.title='上一级';up.setAttribute('aria-label','上一级');
+  if(panel==='manager'){
+   $('boardCrumbs').querySelectorAll('[data-bcrumb]').forEach(el=>wireBoardDrop(el,()=>el.dataset.bcrumb));
+   wireBoardDrop($('boardUp'),()=>folderData.folders.find(f=>f.id===folderSelected)?.parent||'');
+   $('boardLocationHint').setAttribute('aria-live','polite');
+  }
+  if(panel==='assetPane'){
+   $('assetBreadcrumbs').querySelectorAll('[data-acrumb]').forEach(el=>bindAssetFolderDrop(el,()=>el.dataset.acrumb));
+   bindAssetFolderDrop($('assetUp'),()=>assetFolder.includes('/')?assetFolder.slice(0,assetFolder.lastIndexOf('/')):'');
+  }
   root.tabIndex=items.length?-1:0;root.setAttribute('role','listbox');
   root.setAttribute('aria-label',panel==='manager'?'白板与文件夹':'内容与文件夹');
   root.setAttribute('aria-multiselectable',String(panel==='assetPane'));
@@ -33,6 +44,19 @@
    row.setAttribute('role','option');row.setAttribute('aria-selected',String(chosen(row,panel)));
    row.tabIndex=row===tabStop?0:-1;
    row.querySelectorAll('button,input[type=checkbox]').forEach(el=>el.tabIndex=-1);
+   if((row.dataset.asset||row.dataset.asub)&&!row.querySelector('.explorer-more')){const more=document.createElement('button');more.type='button';more.className='explorer-more';more.textContent='⋯';more.title='更多操作';more.setAttribute('aria-label',(row.dataset.asub?.split('/').at(-1)||assetById(row.dataset.asset)?.title||'内容')+'的更多操作');row.append(more)}
+   const more=row.querySelector('.explorer-more');if(more){more.tabIndex=-1;more.onpointerdown=e=>e.stopPropagation();more.ondblclick=e=>e.stopPropagation();more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.right,clientY:r.bottom}))}}
+   if(panel==='assetPane'){
+    const folder=row.dataset.asub,mark=row.querySelector(folder?':scope > span':'.asset-icon');
+    // Selection changes retain the existing icons as well as rows and images.
+    if(mark){const kind=folder?'folder':({便签:'note',表格:'table',组合:'bundle',图片:'image',音频:'audio',视频:'video',网页:'link',PDF:'file',JSON:'file'})[row.dataset.kind]||'file';if(mark.dataset.explorerIcon!==kind){mark.innerHTML=explorerIcon(kind);mark.dataset.explorerIcon=kind}}
+    const preview=row.querySelector('[data-asset-preview]');
+    if(preview&&!preview.dataset.explorerIcon){
+     preview.innerHTML='<svg class="explorer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+     preview.setAttribute('aria-label','预览 '+(assetById(row.dataset.asset)?.title||'内容'));
+     preview.dataset.explorerIcon='preview';
+    }
+   }
   }
  }
  function selection(panel,row,{range=false,toggle=false,additive=false}={}){
@@ -58,7 +82,7 @@
  }
  function inList(e,panel){return e.target.closest('#'+panels[panel])||e.target===$(panel)}
  function currentRow(panel,e){return e.target.closest(selector)||rows(panel).find(row=>chosen(row,panel))}
- function location(panel){const identity=assetFolder?assetIndex.folderIds?.[assetFolder]:null;return JSON.stringify(panel==='assetPane'?[identity?'folder-id:'+identity:assetFolder?'folder-path:'+assetFolder:'root',$('assetSearch').value]:[folderSelected,$('boardSearch').value])}
+ function location(panel){const identity=assetFolder?assetIndex.folderIds?.[assetFolder]:null;return JSON.stringify(panel==='assetPane'?[identity?'folder-id:'+identity:assetFolder?'folder-path:'+assetFolder:'root',$('assetSearch').value,typeof wfLibrarySearchScope==='function'?wfLibrarySearchScope():'all']:[folderSelected,$('boardSearch').value])}
  function rememberScroll(panel){
   const values=[];
   for(let el=list(panel);el&&el!==$(panel).parentElement;el=el.parentElement)values.push({el,top:el.scrollTop,left:el.scrollLeft});
@@ -74,7 +98,18 @@
  }
  function capture(panel){const active=document.activeElement;return {active:!!active?.closest('#'+panels[panel]),key:key(active?.closest(selector)),location:list(panel)._navigationLocation,scroll:rememberScroll(panel)}}
  const renderAssetsBefore=renderAssets;
- renderAssets=function(){const previous=capture('assetPane');renderAssetsBefore();restoreAfterRender('assetPane',previous)};
+ renderAssets=function(){return withAssetLookup(()=>{
+  const previous=capture('assetPane');
+  renderAssetsBefore();
+  restoreAfterRender('assetPane',previous);
+  const more=$('assetMore'),showMore=more?.onclick;
+  if(showMore)more.onclick=function(event){
+   if(event.detail!==0||document.activeElement!==more)return showMore.call(this,event);
+   const root=list('assetPane'),firstNew=root.querySelectorAll('[data-asset]').length;
+   showMore.call(this,event);
+   focus(root.querySelectorAll('[data-asset]')[firstNew]);
+  };
+ })};
  const renderFoldersBefore=renderFolders;
  renderFolders=function(){const previous=capture('manager');renderFoldersBefore();restoreAfterRender('manager',previous)};
  const enterAssetsBefore=enterAssetFolder;
@@ -97,6 +132,7 @@
    return true;
   }
   if(e.altKey)return false;
+  if(e.target.id==='assetMore'&&(e.key==='Enter'||e.key===' '))return false;
   if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
    const row=currentRow(panel,e);if(!row)return false;
    e.preventDefault();e.stopImmediatePropagation();
@@ -142,7 +178,10 @@
  };
  function restoreModalFocus(){
   if($('dialog').open)return;
-  const previous=modalReturn;modalReturn=null;if(!previous||$(previous.panel).hidden)return;
+  const previous=modalReturn;modalReturn=null;
+  // A completed reference may already have returned focus to its writing pane.
+  const elsewhere=frameElement&&frameElement.ownerDocument.activeElement!==frameElement;
+  if(!previous||$(previous.panel).hidden||elsewhere)return;
   const items=rows(previous.panel),row=items.find(el=>key(el)===previous.key)||items.find(el=>chosen(el,previous.panel));
   const sameLocation=previous.location===location(previous.panel);
   if(row)focus(row,!sameLocation||!previous.key);else list(previous.panel).focus({preventScroll:true});

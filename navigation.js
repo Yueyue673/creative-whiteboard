@@ -1,17 +1,22 @@
 // Familiar canvas navigation, with workspace preferences separate from content.
 (() => {
  'use strict';
- const key='creative-navigation-v1',defaults={snap:true,zoomSpeed:1,nudge:1,bigNudge:10,gap:32};let hand=false;
+ const key='creative-navigation-v1',defaults={snap:true,zoomSpeed:1,nudge:1,bigNudge:10,gap:32};let hand=false,rememberedArrangement=null;
+ window.addEventListener('creative-board-loading',()=>{rememberedArrangement=null});
  function read(){let p={};try{p=JSON.parse(localStorage.getItem(key)||'{}')}catch{}return{snap:p.snap!==false,zoomSpeed:Math.max(.3,Math.min(2,Number(p.zoomSpeed)||1)),nudge:Math.max(.1,Math.min(100,Number(p.nudge)||1)),bigNudge:Math.max(1,Math.min(500,Number(p.bigNudge)||10)),gap:Math.max(0,Math.min(500,Number.isFinite(Number(p.gap))?Number(p.gap):32))}}
  function write(p){localStorage.setItem(key,JSON.stringify({...defaults,...p}))}
  // Native Tab navigation can scroll the hidden canvas container. Keep that
  // visible movement in the board view so pointer coordinates and reopening agree.
+ let preservingFocusView=false;
+ function focusPreservingView(field){preservingFocusView=true;try{field?.focus({preventScroll:true})}finally{preservingFocusView=false}}
  canvas.addEventListener('focusin',e=>{
+  if(preservingFocusView)return;
   const node=e.target.closest?.('#nodes > .node');if(!board||loading||!node)return;
   const dx=canvas.scrollLeft,dy=canvas.scrollTop;let moved=!!(dx||dy);
   if(moved){board.view={...view(),x:view().x-dx,y:view().y-dy};canvas.scrollLeft=canvas.scrollTop=0;moveView()}
   // Browsers cannot scroll to negative world coordinates. Reveal a hidden
   // focus target there without changing the selected content or its geometry.
+  if(writingField(e.target)&&window.whiteboardCaret){revealCaret(e.target);if(moved)change(true);return}
   const c=canvas.getBoundingClientRect(),r=e.target.getBoundingClientRect();
   const hiddenX=r.width<=c.width?r.left<c.left||r.right>c.right:r.right<=c.left||r.left>=c.right;
   const hiddenY=r.height<=c.height?r.top<c.top||r.bottom>c.bottom:r.bottom<=c.top||r.top>=c.bottom;
@@ -24,6 +29,22 @@
   }
   if(moved)change(true);
  });
+ function writingField(field){return !!(field?.isConnected&&field.matches('textarea,input[type=text],input:not([type])')&&!field.readOnly&&!field.disabled&&!field.closest('[hidden]')&&field.closest('#nodes>.node .live-layout')&&field.getClientRects().length)}
+ // Author fields follow their insertion point, not an offscreen textarea's full height.
+ function revealCaret(field,scroll=true){
+  if(!board||loading||gesture||$('dialog').open||document.activeElement!==field||!writingField(field)||!window.whiteboardCaret)return false;
+  if(frameElement&&(frameElement.closest('[inert]')||frameElement.hidden||getComputedStyle(frameElement).visibility==='hidden'||!frameElement.getClientRects().length))return false;
+  if(scroll)whiteboardCaret.follow(field,false);
+  const c=canvas.getBoundingClientRect(),r=field.getBoundingClientRect(),area=field.closest('#inlineMeta,.edit-scroll,.table-scroll')||field,a=area.getBoundingClientRect(),margin=Math.min(16,c.width/8,c.height/8);
+  if(c.width<1||c.height<1)return false;
+  if(r.left>=c.left+margin&&r.right<=c.right-margin&&a.top>=c.top+margin&&a.bottom<=c.bottom-margin)return false;
+  const caret=whiteboardCaret.box(field),inset=Math.max(0,Math.min(margin,(c.width-r.width)/2)),fits=r.width<=c.width,x=fits?(r.left<c.left+inset?c.left+inset-r.left:r.right>c.right-inset?c.right-inset-r.right:0):(caret.left<c.left+margin?c.left+margin-caret.left:caret.left>c.right-margin?c.right-margin-caret.left:0);
+  let top=c.top+margin,bottom=c.bottom-margin;const tools=$('canvasTools'),dock=$('creationDock');if(tools?.getClientRects().length)top=Math.max(top,tools.getBoundingClientRect().bottom+8);if(dock?.getClientRects().length)bottom=Math.min(bottom,dock.getBoundingClientRect().top-8);if(bottom-top<caret.height+16){top=c.top+margin;bottom=c.bottom-margin}
+  let y=caret.top<top?top-caret.top:caret.top+caret.height>bottom?bottom-caret.top-caret.height:0;
+  if(y&&a.height<=bottom-top)y=a.top<top?top-a.top:a.bottom>bottom?bottom-a.bottom:y;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!x&&!y)return false;
+  board.view={...view(),x:view().x+x,y:view().y+y};moveView();change(true);return true;
+ }
  function effectiveSelection(){const ids=new Set(selected);for(const f of board.nodes.filter(n=>selected.has(n.id)&&n.type==='frame'))for(const n of board.nodes)if(groupOf(n)?.id===f.id)ids.add(n.id);return board.nodes.filter(n=>ids.has(n.id))}
  function fitSelection(){const ns=effectiveSelection();if(!ns.length)return;const x=Math.min(...ns.map(n=>n.x)),y=Math.min(...ns.map(n=>n.y)),w=Math.max(...ns.map(n=>n.x+n.w))-x,h=Math.max(...ns.map(n=>n.y+n.h))-y,r=canvas.getBoundingClientRect(),z=Math.max(.15,Math.min(4,(r.width-100)/w,(r.height-100)/h));board.view={x:(r.width-w*z)/2-x*z,y:(r.height-h*z)/2-y*z,z};moveView();change(true)}
  function arrangementMoves(axis,mode,gap){
@@ -54,8 +75,9 @@
    'y,spacing':'<rect x="7" y="2" width="10" height="4"/><rect x="7" y="10" width="10" height="4"/><rect x="7" y="18" width="10" height="4"/>'
   },button=(key,name,caption)=>'<button data-align="'+key+'" aria-label="'+name+'" title="'+name+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">'+icons[key]+'</svg><span>'+caption+'</span></button>';
   const source=board,sourceId=boardId,nodes=board.nodes.filter(n=>selected.has(n.id)),ids=new Set(nodes.map(n=>n.id));if(nodes.length<2)return;
-  showDialog('<h2>对齐与间距</h2><div class="arrange-options"><div class="arrange-axis"><span>水平</span>'+button('x,start','左边对齐','左对齐')+button('x,center','水平居中对齐','居中')+button('x,end','右边对齐','右对齐')+'</div><div class="arrange-axis"><span>垂直</span>'+button('y,start','顶部对齐','顶部')+button('y,center','垂直居中对齐','居中')+button('y,end','底部对齐','底部')+'</div><label for="arrangeGap">间距<input id="arrangeGap" type="number" min="0" max="500" step="any" value="'+read().gap+'"></label><div class="arrange-presets" aria-label="常用间距"><button type="button" data-gap="16">紧凑 · 16</button><button type="button" data-gap="32">常规 · 32</button><button type="button" data-gap="64">舒展 · 64</button></div><div class="arrange-spacing">'+button('x,spacing','横向等距排列','横向等距')+button('y,spacing','纵向等距排列','纵向等距')+'</div><figure class="arrange-preview"><svg viewBox="0 0 320 140" role="img" aria-label="选中内容的布局预览"></svg><figcaption id="arrangePreviewCaption">指向或按 Tab 预览，点击操作才应用。</figcaption></figure></div>',[['返回白板',()=>$('dialog').close()]]);
+  showDialog('<h2>对齐与间距</h2><div class="arrange-options"><div class="arrange-axis"><span>水平</span>'+button('x,start','左边对齐','左对齐')+button('x,center','水平居中对齐','居中')+button('x,end','右边对齐','右对齐')+'</div><div class="arrange-axis"><span>垂直</span>'+button('y,start','顶部对齐','顶部')+button('y,center','垂直居中对齐','居中')+button('y,end','底部对齐','底部')+'</div><label for="arrangeGap">间距<input id="arrangeGap" type="number" min="0" max="500" step="any" value="'+read().gap+'"></label><div class="arrange-presets" aria-label="常用间距"><button type="button" data-gap="16">紧凑 · 16</button><button type="button" data-gap="32">常规 · 32</button><button type="button" data-gap="64">舒展 · 64</button></div><div class="arrange-spacing">'+button('x,spacing','横向等距排列','横向等距')+button('y,spacing','纵向等距排列','纵向等距')+'</div><figure class="arrange-preview"><div class="arrange-preview-controls"><label><input type="checkbox" id="arrangePreviewOnly">先预览</label><button type="button" id="arrangeApplyPreview" hidden>应用预览</button></div><svg viewBox="0 0 320 140" role="img" aria-label="选中内容的布局预览"></svg><figcaption id="arrangePreviewCaption">指向或按 Tab 预览，点击操作才应用。</figcaption></figure><details class="arrange-return"><summary>试摆与返回</summary><p>临时记住这组内容的位置，再试另一种摆法。返回时保留后来写的文字、尺寸和新内容；只在本次打开的白板中使用。</p><div class="arrange-return-actions"><button type="button" data-arrange-remember>记住当前摆法</button><button type="button" data-arrange-return>回到记住的摆法</button></div><p role="status" data-arrange-status></p></details></div>',[['返回白板',()=>$('dialog').close()]]);
   const options=$('dialogBody').querySelector('.arrange-options'),field=options.querySelector('#arrangeGap'),svg=options.querySelector('.arrange-preview svg'),caption=options.querySelector('figcaption'),buttons=[...options.querySelectorAll('[data-align]')];let previewMode=null,previewIds=ids,invalid=false;
+  const previewOnly=options.querySelector('#arrangePreviewOnly'),applyPreview=options.querySelector('#arrangeApplyPreview');
   const owns=()=>options.isConnected&&$('dialog').open&&$('dialogBody').querySelector('.arrange-options')===options;
   const active=()=>!invalid&&owns()&&board===source&&boardId===sourceId&&!loading&&!blocked&&nodes.every(n=>board.nodes.includes(n))&&selected.size===ids.size&&[...selected].every(id=>ids.has(id));
   const gap=()=>field.value.trim()!==''&&Number.isFinite(field.valueAsNumber)&&field.valueAsNumber>=0&&field.valueAsNumber<=500?field.valueAsNumber:null;
@@ -64,23 +86,56 @@
    if(!ready())return;previewMode=mode;const value=gap();for(const b of options.querySelectorAll('[data-gap]'))b.setAttribute('aria-pressed',String(value===Number(b.dataset.gap)));
    for(const b of buttons){b.disabled=b.dataset.align.endsWith(',spacing')&&value===null;b.classList.toggle('previewing',b.dataset.align===mode)}
    const command=buttons.find(b=>b.dataset.align===mode),spacing=mode?.endsWith(',spacing'),moves=mode&&(!spacing||value!==null)?arrangementMoves(...mode.split(','),value??read().gap):[];
+   applyPreview.disabled=!previewOnly.checked||!command||command.disabled;
    const positions=new Map(nodes.map(n=>[n,{node:n,x:n.x,y:n.y}]));for(const m of moves){const item=positions.get(m.node)||{node:m.node,x:m.node.x,y:m.node.y};item[m.axis]=m.value;positions.set(m.node,item)}
    const all=[...positions.values()],left=Math.min(...all.map(p=>p.x)),top=Math.min(...all.map(p=>p.y)),width=Math.max(...all.map(p=>p.x+p.node.w))-left,height=Math.max(...all.map(p=>p.y+p.node.h))-top,boxWidth=Math.max(80,svg.clientWidth),boxHeight=Math.max(60,svg.clientHeight),scale=Math.min((boxWidth-24)/Math.max(1,width),(boxHeight-24)/Math.max(1,height)),ox=(boxWidth-width*scale)/2,oy=(boxHeight-height*scale)/2;
    svg.setAttribute('viewBox','0 0 '+boxWidth+' '+boxHeight);
    previewIds=new Set(all.map(p=>p.node.id));
    svg.replaceChildren();const element=(tag,attrs,text)=>{const el=document.createElementNS(svg.namespaceURI,tag);for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el};
    for(const p of all.slice(0,120)){const n=p.node,x=ox+(p.x-left)*scale,y=oy+(p.y-top)*scale,w=n.w*scale,h=n.h*scale,g=element('g',{'class':n.type==='frame'?'preview-frame':ids.has(n.id)?'preview-selected':'preview-member'});g.append(element('title',{},n.title||'未命名'),element('rect',{x,y,width:w,height:h,rx:n.type==='frame'?2:3}));if(w>=38&&h>=19){const label=Array.from(n.title||'未命名').slice(0,Math.min(18,Math.floor((w-8)/12))).join('');if(label)g.append(element('text',{x:x+5,y:y+Math.min(h/2+4,17)},label))}svg.append(g)}
-   caption.textContent=(spacing&&value===null?'间距请填 0 到 500 之间的数值，当前内容保持原位。':command?command.getAttribute('aria-label')+' · 点击应用':'指向或按 Tab 预览，点击操作才应用。')+(all.length>120?' · 共 '+all.length+' 块，仅预览前 120 块':'');
+   caption.textContent=(spacing&&value===null?'间距请填 0 到 500 之间的数值，当前内容保持原位。':command?command.getAttribute('aria-label')+(previewOnly.checked?' · 点“应用预览”确认':' · 点击应用'):previewOnly.checked?'点一种摆法查看预览。':'指向或按 Tab 预览，点击操作才应用。')+(all.length>120?' · 共 '+all.length+' 块，仅预览前 120 块':'');
   }
   field.oninput=()=>paint(previewMode||'x,spacing');
   for(const b of options.querySelectorAll('[data-gap]'))b.onclick=()=>{if(!ready())return;field.value=b.dataset.gap;paint(previewMode?.endsWith(',spacing')?previewMode:'x,spacing')};
-  for(const b of buttons){b.onpointerenter=b.onfocus=()=>paint(b.dataset.align);b.onclick=()=>{if(!ready())return;const value=gap(),[axis,mode]=b.dataset.align.split(',');if(mode==='spacing'&&value===null)return paint(b.dataset.align);if(value!==null)write({...read(),gap:value});const changed=arrange(axis,mode,value??read().gap);paint();caption.textContent=(changed?'已应用：':'位置已是：')+b.getAttribute('aria-label')}}
-  options.onpointerleave=()=>paint(buttons.includes(document.activeElement)?document.activeElement.dataset.align:null);
+  function applyArrangement(button){
+   if(!ready())return;
+   const value=gap(),[axis,mode]=button.dataset.align.split(',');
+   if(mode==='spacing'&&value===null)return paint(button.dataset.align);
+   if(value!==null)write({...read(),gap:value});
+   const changed=arrange(axis,mode,value??read().gap);
+   paint();caption.textContent=(changed?'已应用：':'位置已是：')+button.getAttribute('aria-label');
+  }
+  for(const button of buttons){
+   button.onpointerenter=button.onfocus=()=>{if(!previewOnly.checked)paint(button.dataset.align)};
+   button.onclick=()=>{if(previewOnly.checked)paint(button.dataset.align);else applyArrangement(button)};
+  }
+  previewOnly.onchange=()=>{applyPreview.hidden=!previewOnly.checked;paint()};
+  applyPreview.onclick=()=>{
+   const command=buttons.find(button=>button.dataset.align===previewMode);
+   if(previewOnly.checked&&command&&!command.disabled)applyArrangement(command);
+  };
+  options.onpointerleave=()=>{if(!previewOnly.checked)paint(buttons.includes(document.activeElement)?document.activeElement.dataset.align:null)};
   const resized=()=>{const message=caption.textContent;paint(previewMode);if(active()&&!previewMode&&/^(已应用：|位置已是：)/.test(message))caption.textContent=message};
   const host=$('nodes'),observer=new MutationObserver(records=>{if(records.some(r=>r.target===host||r.target.parentElement===host&&previewIds.has(r.target.dataset.id)&&r.oldValue!==r.target.getAttribute('style')))resized()});
   observer.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['style'],attributeOldValue:true});
   window.addEventListener('resize',resized);onDialogDismiss(()=>{window.removeEventListener('resize',resized);observer.disconnect()});
-  paint();
+  const memory=options.querySelector('.arrange-return'),remember=memory.querySelector('[data-arrange-remember]'),restore=memory.querySelector('[data-arrange-return]'),status=memory.querySelector('[data-arrange-status]');
+  const sameRoots=row=>row&&row.boardId===sourceId&&row.roots.length===ids.size&&row.roots.every(id=>ids.has(id));
+  const currentRows=()=>{const counts=new Map;for(const n of board.nodes)counts.set(n.id,(counts.get(n.id)||0)+1);if(!rememberedArrangement||rememberedArrangement.positions.some(p=>counts.get(p.id)!==1))return null;const byId=new Map(board.nodes.map(n=>[n.id,n]));const rows=rememberedArrangement.positions.map(p=>({position:p,node:byId.get(p.id)}));return rows.every(({position:p,node:n})=>n.type===p.type&&[n.x,n.y,p.x,p.y].every(Number.isFinite))?rows:null};
+  const memoryState=message=>{if(!active())return;const row=rememberedArrangement,matching=sameRoots(row);remember.textContent=row?'改记当前摆法':'记住当前摆法';restore.disabled=!matching||!currentRows();status.textContent=message||(row?matching?(currentRows()?'记住了 '+row.positions.length+' 块内容的位置。':'记住的内容已有移除或类型变化，可重新记住当前摆法。'):'先选回记住的 '+row.roots.length+' 块内容，再返回原摆法。':'还没有记住摆法。')};
+  remember.onclick=()=>{
+   if(!ready())return;const members=effectiveSelection(),allIds=board.nodes.map(n=>n.id);
+   if(allIds.some(id=>typeof id!=='string'||!id)||new Set(allIds).size!==allIds.length||members.some(n=>![n.x,n.y].every(Number.isFinite))){memoryState('内容编号或位置无法准确对应，暂时不能记住；原摆法记录保留。');return}
+   rememberedArrangement={boardId:sourceId,roots:[...ids],positions:members.map(n=>({id:n.id,type:n.type,x:n.x,y:n.y}))};memoryState('记住了 '+members.length+' 块内容的位置，可以继续试摆。');
+  };
+  restore.onclick=()=>{
+   if(!ready())return;if(!sameRoots(rememberedArrangement)){memoryState('请先选回记住的内容，再返回原摆法。');return}
+   const rows=currentRows();if(!rows){memoryState('记住的内容已有移除或类型变化，原位置没有应用；可重新记住当前摆法。');return}
+   if(!rows.some(({position:p,node:n})=>p.x!==n.x||p.y!==n.y)){memoryState('已经在记住的位置。');return}
+   undoPoint();for(const {position:p,node:n}of rows){n.x=p.x;n.y=p.y}drawNodes();renderOutline();change();paint();memoryState('已回到记住的位置，后来的文字和新内容保留。');
+  };
+  memory.addEventListener('toggle',()=>memoryState());
+  paint();memoryState();
  }
  const guide=document.createElementNS('http://www.w3.org/2000/svg','svg');guide.id='alignmentGuides';guide.setAttribute('aria-hidden','true');canvas.append(guide);
  function clearGuides(){guide.replaceChildren()}
@@ -139,9 +194,9 @@
  const menu=fileMenu;fileMenu=function(e,items){if(selected.size>1&&e.target.closest?.('.node'))items=[...items,['对齐与间距…',arrangement]];return menu(e,items)};
  $('zoomValue').title='缩放与视图';$('zoomValue').setAttribute('aria-label','缩放与视图');$('zoomValue').setAttribute('aria-haspopup','menu');$('zoomValue').setAttribute('aria-controls','fileContext');$('zoomValue').setAttribute('aria-expanded','false');
  $('zoomValue').onclick=e=>{
-  const r=e.currentTarget.getBoundingClientRect(),items=[];
-  if(canvas.classList.contains('tight-tools'))items.push(['放大  Ctrl++',()=>$('plus').click()],['缩小  Ctrl+−',()=>$('minus').click()]);
-  items.push(['缩放到选中内容  Shift+2',fitSelection],['查看全部  Shift+1',fit],['100%',()=>zoom(1/view().z)],['设置缩放比例…',()=>{showDialog('<h2>白板缩放</h2><label>比例（%）<input id="boardZoomInput" type="number" min="15" max="3200" value="'+Math.round(view().z*100)+'"></label>',[['取消',()=>$('dialog').close()],['应用',()=>{const z=Number($('boardZoomInput').value);if(z>=15&&z<=3200){zoom(z/100/view().z);$('dialog').close()}}]])}],['操作设置…',()=>whiteboardAppearance.open()]);
+  const r=e.currentTarget.getBoundingClientRect(),items=[],source=board,id=boardId,returnButton=$('canvasTools').querySelector('.canvas-view-return.docked:not([hidden]) button');if(returnButton&&!returnButton.disabled)items.push(['返回之前视角',()=>{if(board===source&&boardId===id)returnButton.click()}]);
+  if(canvas.classList.contains('tight-tools')||canvas.classList.contains('compact-tools')&&$('canvasTools').querySelector('.canvas-view-return.docked:not([hidden])'))items.push(['放大  Ctrl++',()=>$('plus').click()],['缩小  Ctrl+−',()=>$('minus').click()]);
+  items.push(['缩放到选中内容  Shift+2',fitSelection],['查看全部  Shift+1',()=>$('fit').click()],['100%',()=>zoom(1/view().z)],['设置缩放比例…',()=>{showDialog('<h2>白板缩放</h2><label>比例（%）<input id="boardZoomInput" type="number" min="15" max="3200" value="'+Math.round(view().z*100)+'"></label>',[['取消',()=>$('dialog').close()],['应用',()=>{const z=Number($('boardZoomInput').value);if(z>=15&&z<=3200){zoom(z/100/view().z);$('dialog').close()}}]])}],['操作设置…',()=>whiteboardAppearance.open()]);
   fileMenu({target:e.currentTarget,clientX:r.left,clientY:r.bottom,preventDefault:()=>e.preventDefault(),stopPropagation:()=>e.stopPropagation()},items);
  };
  // Shared appearance settings own operation preferences in both the workspace and standalone pages.
@@ -185,7 +240,32 @@
  window.addEventListener('pointercancel',cancelRightClick,true);
  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelRightClick();else if(!rightClick||rightClick.ended)clearRightClick()},true);
  window.addEventListener('blur',cancelRightClick);
- window.whiteboardNavigation={read,write,fitSelection,arrange};
+ // Overview includes the relationships that explain the papers, not only their rectangles.
+ const paperOnlyFit=fit;
+ fit=function(){
+  if(!board?.nodes.length)return paperOnlyFit();
+  cancelCanvasGesture();drawEdges();
+  const story=window.whiteboardStory?.fitBounds?.();
+  if(!board.edges.length&&!story)return paperOnlyFit();
+  let left=Math.min(...board.nodes.map(n=>n.x)),top=Math.min(...board.nodes.map(n=>n.y));
+  let right=Math.max(...board.nodes.map(n=>n.x+n.w)),bottom=Math.max(...board.nodes.map(n=>n.y+n.h));
+  const original={left,top,right,bottom};
+  if(story){
+   left=Math.min(left,story.x);top=Math.min(top,story.y);
+   right=Math.max(right,story.x+story.width);bottom=Math.max(bottom,story.y+story.height);
+  }
+  for(const connector of $('edgePaths').children){
+   if(!connector.dataset.edge)continue;
+   const r=connector.getBBox();if(![r.x,r.y,r.width,r.height].every(Number.isFinite))continue;
+   left=Math.min(left,r.x);top=Math.min(top,r.y);right=Math.max(right,r.x+r.width);bottom=Math.max(bottom,r.y+r.height);
+  }
+  if(!story&&left===original.left&&top===original.top&&right===original.right&&bottom===original.bottom)return paperOnlyFit();
+  const r=canvas.getBoundingClientRect(),w=right-left,h=bottom-top;
+  const z=Math.max(.15,Math.min(1.1,(r.width-100)/w,(r.height-(story?144:100))/h));
+  board.view={x:(r.width-w*z)/2-left*z,y:(r.height-h*z)/2-top*z,z};moveView();change(true);
+ };
+ $('fit').onclick=fit;
+ window.whiteboardNavigation={read,write,fitSelection,arrange,openArrangement:arrangement,revealCaret,focusPreservingView,useSelection:()=>{hand=false;canvas.classList.remove('hand-tool')}};
 })();
 
 // Two fingers navigate the canvas; a remaining finger never turns into a card drag.
@@ -213,6 +293,7 @@
  function begin(){
   if(!owns(first)||!ready())return false;
   const old=first,priorView=clone(old.view),priorSelection=new Set(old.selected);
+  document.dispatchEvent(new Event('creative-canvas-gesture-cancel'));
   cancelBeforeTouch();
   // Ordinary drag cancellation may restore a cloned board. Adopt that same destination.
   if(boardId!==old.id||loading)return false;

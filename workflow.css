@@ -1,7 +1,7 @@
 
 .wf-origin{display:block!important;pointer-events:auto!important;max-width:100%;border:0;background:#edf1f5;color:#587089;padding:3px 7px;border-radius:4px;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;margin:0 0 8px;cursor:pointer}
 .wf-dialog[open]{display:flex;flex-direction:column;max-height:90vh;width:min(980px,90vw);overflow:hidden}.wf-dialog #dialogBody{overflow:auto;min-height:0}.wf-dialog #dialogActions{flex:none;border-top:1px solid #e0e4e8;padding-top:12px}
-.wf-explain{font-size:13px;line-height:1.8;color:#66717c}.wf-diff{border:1px solid #dfe4ea;border-radius:8px;padding:12px;margin:12px 0;background:#fff}.wf-diff>label{display:flex;align-items:center;gap:8px;font-weight:600}.wf-diff input[type=checkbox]{width:auto}.wf-diff-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}.wf-diff-pair>div{min-width:0}.wf-diff pre{font:13px/1.7 'Segoe UI','Microsoft YaHei',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:10px;background:#f6f7f9;border-radius:5px;margin:5px 0}.wf-diff small{color:#77818b}.wf-drop-folder{outline:2px solid #5b89ad!important;background:#e8f0f8!important}.wf-result{display:block;width:100%;text-align:left;padding:13px 15px;border:0;border-bottom:1px solid #e4e7eb;border-radius:0;background:white}.wf-result strong{display:block;font-size:14px}.wf-result small{display:block;color:#6a7b8c;font-size:12px;margin:4px 0}.wf-result p{margin:3px 0;color:#505b65;font-size:13px;line-height:1.6}.wf-result mark{background:#fff0b4;color:inherit}.wf-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.wf-toolbar button{font-size:12px}.wf-list{max-height:55vh;overflow:auto}.wf-empty{padding:24px 10px;color:#747d86}.wf-origin-status{font-size:11px;color:#7a8792}.wf-search-snippet{font-size:12px;line-height:1.55;color:#657281;margin:5px 0}.wf-history-row{padding:12px;border-bottom:1px solid #e4e7eb;display:flex;align-items:center;gap:12px}.wf-history-row>div{flex:1;min-width:0}.wf-history-row b,.wf-history-row small{display:block}.wf-history-row small{color:#74808b;font-size:12px}.wf-history-row button{font-size:12px}.wf-warning{color:#99642d;background:#fff7e9;padding:10px;border-radius:5px;font-size:13px}
+.wf-explain{font-size:13px;line-height:1.8;color:#66717c}.wf-diff{border:1px solid #dfe4ea;border-radius:8px;padding:12px;margin:12px 0;background:#fff}.wf-diff>label{display:flex;align-items:center;gap:8px;font-weight:600}.wf-diff input[type=checkbox]{width:auto}.wf-diff-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}.wf-diff-pair>div{min-width:0}.wf-diff pre{font:13px/1.7 'Segoe UI','Microsoft YaHei',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:10px;background:#f6f7f9;border-radius:5px;margin:5px 0}.wf-diff small{color:#77818b}.wf-drop-folder{outline:2px solid #5b89ad!important;background:#e8f0f8!important}.wf-result{display:block;width:100%;overflow-wrap:anywhere;text-align:left;padding:13px 15px;border:0;border-bottom:1px solid #e4e7eb;border-radius:0;background:white}.wf-result strong{display:block;font-size:14px}.wf-result small{display:block;color:#6a7b8c;font-size:12px;margin:4px 0}.wf-result p{margin:3px 0;color:#505b65;font-size:13px;line-height:1.6}.wf-result mark{background:#fff0b4;color:inherit}.wf-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.wf-toolbar button{font-size:12px}.wf-list{max-height:55vh;overflow:auto}.wf-empty{padding:24px 10px;color:#747d86}.wf-origin-status{font-size:11px;color:#7a8792}.wf-search-snippet{font-size:12px;line-height:1.55;color:#657281;margin:5px 0}.wf-history-row{padding:12px;border-bottom:1px solid #e4e7eb;display:flex;align-items:center;gap:12px}.wf-history-row>div{flex:1;min-width:0}.wf-history-row b,.wf-history-row small{display:block}.wf-history-row small{color:#74808b;font-size:12px}.wf-history-row button{font-size:12px}.wf-warning{color:#99642d;background:#fff7e9;padding:10px;border-radius:5px;font-size:13px}
 @media(max-width:700px){.wf-diff-pair{grid-template-columns:1fr}.wf-dialog[open]{width:94vw}}
 
 .wf-help h3{font-size:15px;margin:20px 0 7px}.wf-help p{font-size:14px;line-height:1.85;margin:7px 0}.wf-history-row input[type=checkbox]{width:auto;flex:none}
@@ -23,3 +23,79 @@ header,#canvasTools,#creationDock{zoom:var(--interface-scale,1)}
 #windowWorkspace,#aiWorkspace,#workspaceGuide{font-size:12px;white-space:nowrap;border-color:#e3e4dc;background:#fafbf7}#aiWorkspace{background:#edf1e7;border-color:#d6dec9}
 .interaction-help{background:#f4f5f0;padding:14px 16px;border-radius:8px;margin-top:14px}.interaction-help h3{font-size:15px;margin:12px 0 5px}.interaction-help p{font-size:13px;line-height:1.8;margin:5px 0 12px}.interaction-help button{font-size:12px;margin:4px 5px 0 0}.window-peer{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #eee}.window-peer span{overflow-wrap:anywhere}.task-presets{display:flex;gap:7px;margin:13px 0;flex-wrap:wrap}.task-presets button{font-size:12px;padding:5px 9px}.task-options{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}.task-options label{display:flex;align-items:center;gap:7px;font-size:13px}.task-options input{width:auto}#aiTaskText{min-height:90px;margin-top:6px}#dialog{max-height:88vh;overflow:auto}#dialog label{line-height:1.8}#dialogActions{flex-wrap:wrap}#openWindowList{font-size:13px;color:#596251}
 @media(max-width:1000px){#workspaceGuide{display:none}header{gap:5px}header #boards{max-width:28vw}#textSizeTools{gap:7px}#textSizeCount{display:none}}
+
+/* The query, its location and the result locations stay together. */
+#assetPane .wf-library-search-context{display:flex;align-items:center;gap:4px;margin:0 0 8px;flex:none;color:var(--ui-muted);font-size:11px}
+#assetPane .wf-library-search-context[hidden]{display:none}
+#assetPane .wf-library-search-context button{flex:1;min-width:0;padding:7px 6px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--ui-muted);font-size:12px}
+#assetPane .wf-library-search-context button[aria-pressed=true]{background:var(--ui-selected);border-color:var(--ui-line);color:var(--ui-text)}
+#assetPane .wf-library-search-context button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:1px}
+#assetPane .asset-row .wf-result-location{font-size:11px;line-height:1.5;color:var(--ui-muted);margin-top:3px;overflow-wrap:anywhere}
+
+@media(max-width:700px){#assetPane .wf-library-search-context button{min-height:44px}}
+
+/* A review reuses the canvas image renderer, without editor gestures. */
+.wf-image-diff{display:grid;place-items:center;min-height:120px;padding:8px;background:var(--ui-bg,#f6f7f9);border:1px solid var(--ui-border,#dfe4ea);border-radius:5px}
+.wf-image-diff-frame{position:relative;width:min(100%,calc(220px * var(--wf-image-ratio)));aspect-ratio:var(--wf-image-ratio);overflow:hidden}
+.wf-image-diff-frame .object-art{pointer-events:none;touch-action:auto}
+
+.wf-image-diff-text{width:100%;text-align:left;overflow-wrap:anywhere;font-size:12px;margin-top:6px}.wf-image-diff-text p{white-space:pre-wrap;line-height:1.6;margin:6px 0}
+
+/* History can sit above an expanded writer without replacing its controls. */
+.wf-recovery-dialog>[data-recovery-body]{overflow:auto;min-height:0}
+.wf-recovery-dialog>[data-recovery-actions]{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;flex:none;margin-top:16px;border-top:1px solid var(--ui-line,#e0e4e8);padding-top:12px}
+.wf-content-diff-scope{font-size:12px;line-height:1.7;margin:8px 0}.wf-content-diff-path{font-size:12px;line-height:1.7;margin:8px 0 3px;overflow-wrap:anywhere}.wf-content-diff-data{margin-top:8px}.wf-content-diff-data summary{font-size:12px}.wf-content-diff pre:focus-visible,.wf-content-diff-data pre:focus-visible{outline:2px solid var(--ui-accent,#888);outline-offset:2px}
+
+.library-note-excerpt{margin:4px 0 0;font-size:13px;line-height:1.6;color:var(--ui-muted,#72796a);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+
+.wf-search-result-row{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-raised)}
+.wf-search-result-row>.wf-result{display:block;width:100%;margin:0;border:0;box-shadow:none}
+.wf-search-result-row>.wf-result:focus-visible{outline-offset:-3px}
+.wf-search-result-row>.wf-search-compare{align-self:flex-end;margin:0 12px 12px;min-height:40px;padding:6px 12px;font-size:13px}
+
+.wf-library-order{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:12px;color:var(--ui-muted)}
+.wf-library-order select{min-width:0;max-width:75%;margin:0;color:var(--ui-text)}
+
+.help-reuse-dialog[open]{width:min(700px,94vw);max-height:88dvh;display:flex;flex-direction:column;overflow:hidden}.help-reuse-dialog #dialogBody{overflow:auto;min-height:0}.help-reuse-dialog #dialogActions{flex:none;border-top:1px solid var(--ui-line);padding-top:12px}.help-reuse-dialog #dialogActions button{min-height:44px}.help-reuse-journey{color:var(--ui-text)}.help-reuse-journey h2{font-size:21px;line-height:1.4;margin:0 0 8px}.help-reuse-journey .help-intro{font-size:13px;color:var(--ui-muted);line-height:1.8;margin:0 0 18px}.help-reuse-journey ol{padding-left:24px;margin:0}.help-reuse-journey li{padding-left:4px;margin:0 0 16px}.help-reuse-journey li::marker{font-weight:600;color:var(--ui-accent)}.help-reuse-journey h3{font-size:14px;line-height:1.6;margin:0 0 4px}.help-reuse-journey p{font-size:13px;line-height:1.8;margin:0}.help-origin-choice{padding:12px;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-field);margin:4px 0 14px}.help-reuse-details{border-top:1px solid var(--ui-line);padding:9px 0}.help-reuse-details>summary{font-size:13px;line-height:1.8;cursor:pointer}.help-reuse-details>.experience-help{margin:8px 0 0}
+
+/* Optional review of the frozen multi-block collection snapshot. */
+.collect-content-review{margin:12px 0;border:1px solid var(--ui-line);border-radius:10px;background:var(--ui-field)}
+.collect-content-review>summary{padding:12px;cursor:pointer;min-height:44px;box-sizing:border-box;color:var(--ui-text);font-size:13px}
+.collect-content-review ol{max-height:min(260px,40dvh);overflow:auto;overscroll-behavior:contain;margin:0;padding:0 14px 0 34px}
+.collect-content-review li{padding:10px 2px;border-top:1px solid var(--ui-line);color:var(--ui-text);overflow-wrap:anywhere}
+.collect-content-review strong{font-size:13px;display:block}
+.collect-content-review small{font-size:11px;color:var(--ui-muted)}
+.collect-content-review li p{font-size:12px;white-space:pre-wrap;line-height:1.5;margin:5px 0;color:var(--ui-muted)}
+.collect-content-review .collect-review-limit{font-size:11px;color:var(--ui-muted);padding:0 12px 10px;margin:8px 0 0}
+
+.wf-library-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.wf-library-type,.wf-library-depth{display:block;min-width:0;margin:0;font-size:12px;color:var(--ui-muted)}
+.wf-library-type>span,.wf-library-depth>span{display:none}
+.wf-library-type select,.wf-library-depth select{display:block;width:100%;min-width:0;min-height:44px;margin:0;color:var(--ui-text)}
+.wf-library-depth[hidden]{display:none}
+#assetPane:has(#wfPickedReview[aria-pressed="true"]) :is(#assetSearch,#wfLibrarySearchContext,.wf-library-filters,.wf-library-order){display:none}
+#assetPane:has(#wfPickedReview[aria-pressed="true"]) #wfPickedBar #wfSelectAll{display:none!important}
+#assetPane:has(#wfPickedReview[aria-pressed="true"]) #wfPickedBar #assetCount{flex:1 0 auto;white-space:nowrap}
+
+.wf-picked-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wf-picked-bar #assetCount{flex:1;min-width:0;margin:0}
+.wf-picked-bar.wf-whole-list #assetCount{min-width:140px}
+.wf-picked-bar button{flex:none;min-height:44px}
+@media(min-width:320px) and (max-width:520px){
+ #wfPickedBar.wf-whole-list:not(.wf-empty-list){display:grid;grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr));align-items:stretch}
+ #wfPickedBar.wf-whole-list:not(.wf-empty-list) #assetCount{grid-column:1/-1;min-width:0;padding-block:2px}
+ #wfPickedBar.wf-whole-list:not(.wf-empty-list) button{min-width:0}
+}
+/* Reserve contextual controls so selecting a resource does not move the next pointer target. */
+#wfPickedBar button[hidden]{display:inline-flex!important;visibility:hidden;pointer-events:none}
+/* No resource can be selected in an empty list, so it needs no reserved action row. */
+#wfPickedBar.wf-empty-list button[hidden]{display:none!important}
+.wf-picked-hint{font-size:11px;line-height:1.6;color:var(--ui-muted);margin:4px 3px}
+
+.wf-picked-bar #assetPlace:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center}
+.wf-place-legacy{display:none!important}
+
+.wf-recovery-read-retry{min-height:44px}
+
+/* A selected-resource action stays secondary to returning to creation. */
+.wf-picked-bar .wf-picked-tags{background:transparent;border-color:transparent;color:var(--ui-muted);padding-inline:8px}

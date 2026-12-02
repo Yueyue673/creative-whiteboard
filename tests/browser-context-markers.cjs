@@ -41,7 +41,7 @@ const {chromium}=require('playwright');
   ];
   await p.setViewportSize({width:1400,height:900});
   await p.evaluate(nodes=>{board.nodes=clone(nodes);board.edges=[];board.view={x:0,y:0,z:1};selected=new Set(nodes.map(n=>n.id));editorId=null;history=[];future=[];render()},arranging);
-  await p.locator('[data-id=arrange-first]').getByRole('button',{name:'内容操作',exact:true}).click();await p.getByRole('menuitem',{name:'对齐与间距…',exact:true}).click();
+  await p.locator('#selectionTools [data-selection-align]').click();
   const arrangePanel=p.locator('#dialog');
   for(const preset of ['resolve','paper','slate'])for(const width of [1400,620,360,230]){
    await p.evaluate(preset=>whiteboardAppearance.apply({preset,custom:{},note:'#fff0aa'}),preset);await p.setViewportSize({width,height:760});
@@ -56,7 +56,7 @@ const {chromium}=require('playwright');
   const commands=[['左边对齐','x','start'],['水平居中对齐','x','center'],['右边对齐','x','end'],['顶部对齐','y','start'],['垂直居中对齐','y','center'],['底部对齐','y','end'],['横向等距排列','x','spacing'],['纵向等距排列','y','spacing']];
   for(const [name,axis,mode]of commands){
    await p.evaluate(nodes=>{board.nodes=clone(nodes);selected=new Set(nodes.map(n=>n.id));history=[];future=[];render()},arranging);
-   await arrangePanel.getByRole('button',{name:'返回白板',exact:true}).click(); await p.setViewportSize({width:1400,height:900}); await p.locator('[data-id=arrange-first]').getByRole('button',{name:'内容操作',exact:true}).click(); await p.getByRole('menuitem',{name:'对齐与间距…',exact:true}).click(); await arrangePanel.getByLabel('间距',{exact:true}).fill('36');await arrangePanel.getByRole('button',{name,exact:true}).click();
+   await arrangePanel.getByRole('button',{name:'返回白板',exact:true}).click(); await p.setViewportSize({width:1400,height:900}); await p.locator('#selectionTools [data-selection-align]').click(); await arrangePanel.getByLabel('间距',{exact:true}).fill('36');await arrangePanel.getByRole('button',{name,exact:true}).click();
    const changed=await p.evaluate(()=>clone(board.nodes)),size=axis==='x'?'w':'h',low=Math.min(...arranging.map(n=>n[axis])),high=Math.max(...arranging.map(n=>n[axis]+n[size]));
    for(const [i,node]of changed.entries()){
     const expected=mode==='start'?low:mode==='end'?high-node[size]:mode==='center'?(low+high-node[size])/2:i?arranging[0][axis]+arranging[0][size]+36:arranging[0][axis];
@@ -291,7 +291,11 @@ async function verifyPopoverBounds(page,audioId){
   // Browsing several markers must stay compact while their authored names are
   // still available in the complete field and native title hint.
   for(const [time,title]of [[3.25,'另一处观察'],[5.6,'继续回看']]){await sound.locator('audio').evaluate((el,time)=>el.currentTime=time,time);await page.locator('.media-add-marker').click();await page.locator('.media-marker-title').fill(title)}
-  const readingView=await page.evaluate(()=>clone(board.view));await resizeViewport({width:360,height:760});await page.evaluate(()=>whiteboardMedia.open(document.querySelector('[data-id="bounded-sound"] audio')));await bounded();
+  const readingView=await page.evaluate(()=>clone(board.view));
+  const openMarkerPanel=await page.locator('#mediaPopover').elementHandle();
+  await resizeViewport({width:360,height:760});
+  assert(await openMarkerPanel.evaluate(el=>el===document.getElementById('mediaPopover')),'Resizing keeps the existing marker editor open');
+  await bounded();
   const rowLayout=await page.locator('.media-marker-list').evaluate(list=>{const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,bottom:r.bottom,height:r.height}};return {list:box(list),client:list.clientHeight,scroll:list.scrollHeight,rows:[...list.querySelectorAll('.media-marker-row')].map(row=>({row:box(row),time:box(row.children[0]),name:box(row.children[1]),flag:box(row.children[2]),hint:row.children[1].title}))}});
   assert.equal(rowLayout.rows.length,3);assert(rowLayout.scroll<=rowLayout.client+2,'Three markers remain browsable together with a long first name');
   for(const row of rowLayout.rows){assert(row.row.height>=44&&row.name.x>row.time.right&&row.name.right<=row.row.right,'Time and title have distinct readable columns')}
