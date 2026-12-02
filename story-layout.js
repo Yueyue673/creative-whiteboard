@@ -1,7 +1,7 @@
 (() => {
  'use strict';
 
- const gap=16, inset=12, heading=42, maximumDepth=12;
+ const gap=12, partGap=26, inset=10, heading=42, maximumDepth=12;
  const role=node=>node?.type==='frame'&&['part','folder'].includes(node.storyRole)?node.storyRole:null;
  const canOwn=(parent,node)=>role(parent)==='part'?(role(node)==='part'||node.type!=='frame'):
   role(parent)==='folder'&&node.type!=='frame';
@@ -47,9 +47,8 @@
    const spread=parts.length>1&&(node.storyChildLayout==='branch'||nested&&node.storyChildLayout!=='stack');
    childAxes.set(node.id,spread?'x':'y');
    headerByPart.set(node.id,header);
-   // A small fan opens under the socket. Large banks wrap into columns
-   // with a clear channel for the second and subsequent cards.
-   const count=Math.min(cards.length,Math.max(4,Math.ceil(Math.sqrt(cards.length))));
+   // Wrap by card count so typing or resizing one card never changes its column.
+   const count=Math.ceil(Math.sqrt(cards.length));
    const columns=Array.from({length:count},()=>[]);
    cards.forEach((card,i)=>columns[i%count].push(card));
    const widths=columns.map(list=>maxWidth(list)+(list.length>1?12:0));
@@ -57,7 +56,7 @@
    columnsByOwner.set(node.id,columns);
 
    const childWidth=spread?parts.reduce((sum,child)=>sum+child.w,gap*(parts.length-1)):maxWidth(parts);
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?112:156,Math.max(bank,childWidth)+2*inset);
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?94:116,Math.max(bank,childWidth)+2*inset);
    return {node,parts,columns,widths,bank,w,header,spread,childWidth};
   }
 
@@ -84,7 +83,7 @@
    let bottom=y+entry.header;
    if(entry.spread){
     let childX=x+(entry.w-entry.childWidth)/2;
-    const rowY=bottom+24;
+    const rowY=bottom+20;
     for(const [index,child] of entry.parts.entries()){
      bottom=Math.max(bottom,placePart(child,childX,rowY,number+'.'+(index+1)));
      childX+=child.w+gap;
@@ -102,9 +101,10 @@
    let extent=bottom+stemLength(entry.node);
    for(const [i,column] of entry.columns.entries()){
     const channel=column.length>1?12:0,width=entry.widths[i]-channel;
+    // Leave a clear pull target between the socket and the first card.
     let rowY=bottom+stemLength(entry.node)+38;
     for(const card of column)rowY=placeCard(card,columnX+channel+(width-card.w)/2,rowY,obstacles);
-    extent=Math.max(extent,rowY-gap+10);
+    extent=Math.max(extent,rowY-gap+6);
     columnX+=entry.widths[i]+gap;
    }
    extentByPart.set(id,rect(x,y,entry.w,extent-y));
@@ -113,7 +113,7 @@
   let x=origin.x;
   for(const [index,root] of tree.roots.map(node=>part(node)).entries()){
    placePart(root,x,origin.y,String(index+1));
-   x+=root.w+gap;
+   x+=root.w+partGap;
   }
   return {...tree,boxes,numbers,columnsByOwner,extentByPart,childAxes,headerByPart};
  }

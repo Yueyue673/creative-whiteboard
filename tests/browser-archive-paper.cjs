@@ -59,12 +59,12 @@ async function run(){
    const tab=el.querySelector('.story-part-tab'),style=getComputedStyle(tab),panel=getComputedStyle(el,'::before');
    const label=tab.getBoundingClientRect(),frame=el.getBoundingClientRect();
    return {shape:style.clipPath,ink:style.color,tab:style.backgroundColor,panel:panel.backgroundColor,
-    overlaps:label.bottom>frame.top+parseFloat(panel.top),compact:label.width<frame.width};
+    ruleBelow:parseFloat(panel.height)===1&&label.bottom<=frame.top+parseFloat(panel.top)+1,compact:label.width<frame.width};
   });
   assert.match(folio.shape,/^(shape|polygon)\(/);
   assert.notEqual(folio.ink,folio.tab);
   assert.notEqual(folio.tab,folio.panel);
-  assert(folio.overlaps&&folio.compact,'the cut label overlaps the folio and leaves the rest of its width clear');
+  assert(folio.ruleBelow&&folio.compact,'the leaf title uses only its text width above the full-width ownership rule');
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
   assert.equal(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),'none');

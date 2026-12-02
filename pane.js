@@ -284,7 +284,20 @@
   // Dialogs temporarily fill the window; retain the original pane size and camera until they return.
   let width=0,height=0,timer;new ResizeObserver(entries=>{const r=entries[0].contentRect;if(modal||frameElement?.classList.contains('pane-modal')||r.width<1||r.height<1)return;const dx=r.width-width,dy=r.height-height;if(Math.abs(dx)<.01&&Math.abs(dy)<.01)return;if(board&&width&&height){
    const explicit=!loading&&!gesture&&!canvas.classList.contains('space-overview')?board.nodes.filter(n=>selected.has(n.id)):[],reading=explicit.length?null:loneReadingBlock(width,height),chosen=explicit.length?explicit:reading?[reading]:[],x=chosen.length?Math.min(...chosen.map(n=>n.x)):0,y=chosen.length?Math.min(...chosen.map(n=>n.y)):0,w=chosen.length?Math.max(...chosen.map(n=>n.x+n.w))-x:0,h=chosen.length?Math.max(...chosen.map(n=>n.y+n.h))-y:0;
-   view().x=chosen.length?(reading?readingViewAxis('x',width,r.width,x,w):resizeViewAxis('x',width,r.width,x,w)):view().x+dx/2;view().y=chosen.length?(reading?readingViewAxis('y',height,r.height,y,h):resizeViewAxis('y',height,r.height,y,h)):view().y+dy/2;
+   const script=$('storyScripts');
+   const label=script&&!script.hidden&&explicit.length===1&&explicit[0].storyRole==='part'&&
+    $('nodes').querySelector('[data-id="'+CSS.escape(explicit[0].id)+'"] .story-part-tab');
+   // A Part can cover a whole subtree. Keep its visible title in the writing
+   // pane when the script opens, even if its full container is wider than the pane.
+   const rect=label&&label.getBoundingClientRect(),v=view();
+   const titleInView=rect&&x*v.z+v.x<width&&x*v.z+v.x+rect.width>0&&
+    y*v.z+v.y<height&&y*v.z+v.y+rect.height>0;
+   if(titleInView){
+    v.x=readingViewAxis('x',width,r.width,x,rect.width/v.z);
+    v.y=readingViewAxis('y',height,r.height,y,rect.height/v.z);
+   }else{
+    view().x=chosen.length?(reading?readingViewAxis('x',width,r.width,x,w):resizeViewAxis('x',width,r.width,x,w)):view().x+dx/2;view().y=chosen.length?(reading?readingViewAxis('y',height,r.height,y,h):resizeViewAxis('y',height,r.height,y,h)):view().y+dy/2;
+   }
    moveView();window.whiteboardNavigation?.revealCaret?.(document.activeElement);clearTimeout(timer);timer=setTimeout(()=>{if(board&&!loading)change(true)},250)
   }width=r.width;height=r.height}).observe(canvas);
   document.addEventListener('pointerdown',()=>{send('pane-active');queueMicrotask(report)},true);document.addEventListener('creative-board-pan-start',()=>send('pane-active'));document.addEventListener('creative-document-active',()=>send('pane-active'));

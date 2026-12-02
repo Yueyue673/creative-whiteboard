@@ -46,7 +46,7 @@
   measureText.font=font;
   return Math.ceil(String(text||'').split('\n').reduce((max,line)=>Math.max(max,measureText.measureText(line.slice(0,400)).width),0));
  }
- const titleWidth=node=>Math.min(330,textWidth(node.title,'600 16px "Microsoft YaHei", sans-serif')+(isPart(node)?58:26));
+ const titleWidth=node=>Math.min(330,textWidth(node.title,'600 16px "Microsoft YaHei", sans-serif')+(isPart(node)?42:26));
  function origin(){
   const saved=board.storyOrigin,first=board.nodes.find(isPart);
   return saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)?saved:first?{x:first.x,y:first.y}:center();
@@ -408,6 +408,18 @@
   return (8*(bottom+44)-sides.p.y-sides.q.y)/6;
  }
 
+ function roundedPassage(points){
+  const corners=points.slice(1,-1).map((corner,i)=>{
+    const nearCorner=point=>{
+     const distance=Math.hypot(point.x-corner.x,point.y-corner.y);
+     const fraction=distance?Math.min(8,distance/2)/distance:0;
+     return (corner.x+(point.x-corner.x)*fraction)+' '+(corner.y+(point.y-corner.y)*fraction);
+    };
+    return ' L '+nearCorner(points[i])+' Q '+corner.x+' '+corner.y+' '+nearCorner(points[i+2]);
+   });
+  return 'M '+points[0].x+' '+points[0].y+corners.join('')+' L '+points.at(-1).x+' '+points.at(-1).y;
+ }
+
  // Keep the original curve wherever it is visible. When cards cover it,
  // try a smooth passage along each outside edge of the obstructed area.
  function cardRelationRoute(a,b,sides,direct){
@@ -494,6 +506,31 @@
   for(const x of [left,right])passage({x,y:down?top:bottom},{x,y:down?bottom:top},down?'top':'bottom',down?'bottom':'top');
   if(best)return best;
 
+  // Opposing vertical ports can face away from one another. If the cards
+  // leave a clear aisle, turn through it with short leads at both ends.
+  if((from==='top'||from==='bottom')&&to===opposite[from]){
+   const source=bounds(a),target=bounds(b);
+   const left=across?source.x+source.w:target.x+target.w,right=across?target.x:source.x;
+   const x=(left+right)/2,y1=p.y+(from==='top'?-16:16),y2=q.y+(to==='top'?-16:16);
+   if(right-left>=12){
+    const points=[p,{x:p.x,y:y1},{x,y:y1},{x,y:y2},{x:q.x,y:y2},q];
+    const obstacles=[...near,source,target];
+    const clear=points.slice(1).every((end,i)=>{
+     const start=points[i];
+     return obstacles.every(box=>{
+      if((i===0&&box===source)||(i===points.length-2&&box===target))return true;
+      return Math.max(start.x,end.x)<box.x-4||Math.min(start.x,end.x)>box.x+box.w+4||
+       Math.max(start.y,end.y)<box.y-4||Math.min(start.y,end.y)>box.y+box.h+4;
+     });
+    });
+    if(clear){
+     const mid=[{x:(p.x+x)/2,y:y1},{x:(q.x+x)/2,y:y2},{x,y:(y1+y2)/2}].find(c=>
+      obstacles.every(box=>c.x+30<box.x||c.x-30>box.x+box.w||c.y-3<box.y||c.y-23>box.y+box.h));
+     if(mid)return {mid,path:roundedPassage(points)};
+    }
+   }
+  }
+
   // When a dense tree leaves no continuous curve, cross above or below its
   // groups, entering and leaving through the gaps between top-level Parts.
   const rootOf=node=>{
@@ -513,15 +550,7 @@
   for(const y of lanes.sort((a,b)=>Math.abs(a-p.y)+Math.abs(a-q.y)-Math.abs(b-p.y)-Math.abs(b-q.y))){
    const points=[p,{x:x1,y:p.y},{x:x1,y},{x:x2,y},{x:x2,y:q.y},q];
    if(points.some((point,i)=>i>0&&!freeSegment(points[i-1],point)))continue;
-   const corners=points.slice(1,-1).map((corner,i)=>{
-    const nearCorner=point=>{
-     const distance=Math.hypot(point.x-corner.x,point.y-corner.y);
-     const fraction=distance?Math.min(8,distance/2)/distance:0;
-     return (corner.x+(point.x-corner.x)*fraction)+' '+(corner.y+(point.y-corner.y)*fraction);
-    };
-    return ' L '+nearCorner(points[i])+' Q '+corner.x+' '+corner.y+' '+nearCorner(points[i+2]);
-   });
-   return {mid:{x:(x1+x2)/2,y},path:'M '+p.x+' '+p.y+corners.join('')+' L '+q.x+' '+q.y};
+   return {mid:{x:(x1+x2)/2,y},path:roundedPassage(points)};
   }
   return null;
  }
@@ -908,27 +937,6 @@
   }
   drawEdges();
   showNestSlot(g,preview);
-  pauseToNest(g,point);
- }
-
- function pauseToNest(g,point){
-  const id=g.drop?.intent==='order'?g.drop.targetId:null;
-  const target=g.base.byId.get(id),box=projection?.get(id);
-  const margin=box?.w*.28;
-  const center=target&&box&&admissible(g,target)&&g.base.parents.get(g.node.id)!==id&&
-   point.x>=box.x+margin&&point.x<=box.x+box.w-margin&&point.y>=box.y&&point.y<=box.y+whiteboardStoryLayout.heading;
-  const old=g.nestPause;
-  if(center&&old?.id===id&&Math.hypot(point.x-old.point.x,point.y-old.point.y)*view().z<=5)return;
-  clearTimeout(old?.timer);g.nestPause=null;
-  if(!center||!isPart(g.node))return;
-  const timer=setTimeout(()=>{
-   if(gesture!==g||g.nestPause?.id!==id)return;
-   const radius=12/view().z,at=g.point;
-   const index=(g.base.children.get(id)||[]).filter(isPart).length;
-   g.facePocket={box:{x:at.x-radius,y:at.y-radius,w:radius*2,h:radius*2},drop:{parentId:id,index,intent:'nest',targetId:id}};
-   updateDrag(g,at);
-  },480);
-  g.nestPause={id,point,timer};
  }
 
  // At overview scale, the transparent targets of a child and its parent can overlap.
@@ -954,6 +962,13 @@
   nearPort?.classList.add('story-outlet-nearest');
  }
  canvas.addEventListener('pointerleave',()=>highlightOutlet(null,null));
+
+ // A wide wire hit area may cover the selected Part's stem handle.
+ canvas.addEventListener('pointerdown',event=>{
+  if(event.button!==0||space||gesture||!enabled()||!event.target.matches('.connector-hit'))return;
+  const grip=document.elementsFromPoint(event.clientX,event.clientY).find(el=>el.matches('.story-stem-grip'));
+  if(grip)startStemDrag(event,grip.parentElement.dataset.id);
+ },true);
 
  const pointerDown=canvas.onpointerdown;
  canvas.onpointerdown=function(event){
@@ -1072,7 +1087,6 @@
   const g=gesture;
   if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
   cancelAnimationFrame(g.motion?.frame);
-  clearTimeout(g.nestPause?.timer);
   gesture=null;
   projection=null;
   clearDrop();

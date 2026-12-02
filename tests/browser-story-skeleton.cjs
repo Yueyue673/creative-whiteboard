@@ -284,10 +284,10 @@ async function exercise(page, base) {
   await start('opening');
   await move(await headerPoint('middle'));
   await move(await headerPoint('middle'));
-  await frame.waitForFunction(()=>document.querySelector('.story-drop-status').textContent==='放入 展开',
-    null,{timeout:2500});
+  await page.waitForTimeout(650);
+  assert(await guide.isVisible(),'holding still keeps the insertion gap open');
   await mouse.up();
-  assert.equal(getNode(await boardState(),'opening').storyParent,'middle');
+  assert.equal(getNode(await boardState(),'opening').storyParent??null,null);
   await undo();
   assert.deepEqual(await boardState(),initial);
 

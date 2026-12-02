@@ -50,10 +50,22 @@ async function exercise(page, base) {
   await undo();
   assert.deepEqual((await state()).nodes,initial.nodes);
 
+  // Holding an insertion point must not silently turn a reorder into a reparent.
+  async function enterPocket(id){
+    await move(await head(id));
+    await move(await head(id));
+    assert(await guide.isVisible());
+    await page.waitForTimeout(650);
+    assert(await guide.isVisible());
+    const cue=frame.locator('.story-nest-slot[data-story-target="'+id+'"]');
+    const r=await cue.boundingBox();
+    assert(r);
+    await move([r.x+r.width/2,r.y+r.height/2]);
+  }
+
   // Put an existing top-level Part into a Part that already has children.
   await start('opening');
-  await move(await head('middle'));
-  await move(await head('middle'));
+  await enterPocket('middle');
   await label.getByText('放入 清点最后一遍',{exact:true}).waitFor({timeout:2200});
   await page.mouse.up();
   s=await state();
@@ -76,8 +88,7 @@ async function exercise(page, base) {
   // Reparent a whole existing stack, including its children and their cards.
   await fit();
   await start('middle');
-  await move(await head('ending'));
-  await move(await head('ending'));
+  await enterPocket('ending');
   await label.getByText('放入 钥匙交出去',{exact:true}).waitFor({timeout:2200});
   await page.mouse.up();
   s=await state();
@@ -105,6 +116,36 @@ async function exercise(page, base) {
   await undo();
   await fit();
   if(process.env.STORY_VERTICAL_PROOF) await page.screenshot({path:process.env.STORY_VERTICAL_PROOF});
+  // Move the last title to the portion of the canvas the script panel will occupy.
+  const anchor=node('ending').locator('.story-part-tab');
+  const c=await frame.locator('#canvas').boundingBox(),tab=await anchor.boundingBox();
+  const dx=c.x+c.width-100-tab.x;
+  await page.mouse.move(c.x+60,c.y+c.height-90);
+  await page.mouse.down({button:'middle'});
+  await page.mouse.move(c.x+60+dx,c.y+c.height-90,{steps:8});
+  await page.mouse.up({button:'middle'});
+  await anchor.click();
+  const beforeScript=await anchor.boundingBox(),zoom=await frame.evaluate(()=>view().z);
+  await frame.getByText('创作节点',{exact:true}).click();
+  await frame.getByRole('button',{name:'打开剧本',exact:true}).click();
+  const reduced=await frame.locator('#canvas').boundingBox();
+  await frame.waitForFunction(w=>Math.abs(whiteboardPane.viewport().width-w)<1,reduced.width);
+  const shown=await anchor.boundingBox();
+  assert(beforeScript.x>reduced.x+reduced.width,'the new panel would cover the selected title');
+  assert(shown.x>=reduced.x&&shown.x+shown.width<=reduced.x+reduced.width,JSON.stringify({shown,reduced,beforeScript,selection:await frame.evaluate(()=>[...selected])}));
+  assert.equal(await frame.evaluate(()=>view().z),zoom);
+  await frame.locator('#storyScriptClose').click();
+  assert.equal((await frame.locator('#canvas').boundingBox()).width,c.width);
+  await frame.waitForFunction(w=>whiteboardPane.viewport().width===w,c.width);
+  const camera=await frame.evaluate(()=>({...view()}));
+  await frame.waitForFunction(()=>!dirty&&!savePromise&&$('status').textContent==='自动保存',null,{timeout:5000});
+  const savedCamera=async()=>(await (await fetch(base+'/api/boards/keys')).json()).view;
+  for(let attempt=0;attempt<40&&(await savedCamera()).x!==camera.x;attempt++)await page.waitForTimeout(100);
+  assert.deepEqual(await savedCamera(),camera);
+  await page.reload();
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='keys'&&!pane(current()).state().loading);
+  const reopened=await (await (await page.evaluateHandle(()=>frames.get(current().id))).asElement()).contentFrame();
+  assert.deepEqual(await reopened.evaluate(()=>view()),camera);
   console.log('Verified stacked card banks, child reordering, moving an existing Part in and out, parent growth, and save.');
 }
 

@@ -514,6 +514,12 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  z-index:-1;inset:13px -1px -1px;background:var(--folio-body);border:1px solid var(--folio-line);
  border-radius:3px 5px 4px 4px;box-shadow:inset 0 1px #fff8
 }
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-has-children):not(:has(.part-excerpt))>.inner::before{
+ inset:auto 0 0;height:1px;border:0;border-radius:0;background:var(--folio-line);box-shadow:none
+}
+:root[data-appearance="archive-paper"] #nodes>.node.story-has-children[data-story-role="part"]>.inner::before{
+ border-color:color-mix(in srgb,var(--folio-line) 60%,transparent);box-shadow:none
+}
 :root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]:not(.story-drop-target){outline:none}
 :root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]::before{content:none}
 :root[data-appearance="archive-paper"] #nodes>.node.active[data-story-role="part"]>.inner{
