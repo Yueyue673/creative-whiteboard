@@ -88,12 +88,17 @@ async function exercise(browser,base,sample){
     const sides={p:{x:0,y:0},q:{x:160,y:40},from:'right',to:'left'};
     const strokes=(boxes,prior)=>connectorWire(sides,boxes,'a','b','',[],prior).path;
     const block={id:'middle',x:68,y:12,w:26,h:16,inkHeight:16};
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    const across={p:{x:398,y:284},q:{x:745,y:359},from:'right',to:'left'};
+    const obstacle={id:'coin',x:455,y:180,w:184,h:148,inkHeight:148};
+    path.setAttribute('d',connectorWire(across,[obstacle],'steps','bell','',[],[]).path);
     return {
-     clear:strokes([],[]),
+     detourLength:path.getTotalLength(),clear:strokes([],[]),
      blocked:strokes([block],[]),
      occupied:strokes([],[[{x:80,y:12},{x:80,y:28}]])
     };
   });
+  assert(routes.detourLength<390,'one local detour is shorter than a full rectangular route');
   assert.equal(routes.clear,'M 0 0 L 160 40','a clear diagonal has no bends');
   assert.notEqual(routes.blocked,routes.clear,'an intervening card requires a detour');
   assert.notEqual(routes.occupied,routes.clear,'take the short detour around an existing crossing');
@@ -366,6 +371,64 @@ async function exerciseOutletGeometry(browser,base){
   console.log('Verified live socket alignment, separate card landings, manual links after detachment, undo and reload.');
 }
 
+async function exerciseSharedReference(browser,base){
+  const part=(id,storyOrder)=>({id,type:'frame',storyRole:'part',title:id,storyOrder,x:0,y:0,w:160,h:42});
+  const card=(id,x,y,w,h,storyParent)=>({id,type:'note',title:id,body:'',sizeMode:'manual',x,y,w,h,storyParent});
+  const links=['opening','ending'].map(from=>({id:'link-'+from,from,to:'sound',fromSide:'bottom',toSide:'top',portsExplicit:true}));
+  const nodes=[part('opening',0),part('ending',1),card('still',0,0,160,100,'opening'),
+    card('portrait',0,0,140,350,'opening'),card('sound',630,350,112,100),card('lamp',830,65,115,95)];
+  const data={name:'共用现场声',format:'creative-board',version:1,view:{x:35,y:85,z:.85},storyOrigin:{x:0,y:0},nodes,edges:links};
+  const saved=await fetch(base+'/api/boards/shared-room',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(data)});
+  assert.equal(saved.status,200);
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.goto(base+'/?board=shared-room');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='shared-room'&&!pane(current()).state().loading);
+  const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const node=id=>frame.locator('#nodes>[data-id="'+id+'"]');
+  const state=()=>frame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
+  const original=await state(),short=await node('still').boundingBox(),sound=await node('sound').boundingBox();
+  const wire=frame.locator('[data-edge=link-opening] .connector-line');
+  const originalPath=await wire.getAttribute('d');
+  const otherWire=frame.locator('[data-edge=link-ending] .connector-line');
+  const previous=await otherWire.getAttribute('d'),offset=await(await frame.frameElement()).boundingBox();
+  const midpoint=await otherWire.evaluate(path=>{
+    const point=path.getPointAtLength(path.getTotalLength()/2).matrixTransform(path.getScreenCTM());
+    return [point.x,point.y];
+  });
+  const lamp=await node('lamp').boundingBox();
+  await page.mouse.move(lamp.x+10,lamp.y+12);await page.mouse.down();
+  await page.mouse.move(offset.x+midpoint[0]-lamp.width/2+10,offset.y+midpoint[1]-lamp.height/2+12,{steps:14});
+  assert.notEqual(await otherWire.getAttribute('d'),previous);
+  assert(await otherWire.evaluate(path=>{
+    const box=document.querySelector('#nodes>[data-id=lamp]').getBoundingClientRect();
+    for(let d=0;d<=path.getTotalLength();d+=2){
+      const pt=path.getPointAtLength(d).matrixTransform(path.getScreenCTM());
+      if(pt.x>box.left&&pt.x<box.right&&pt.y>box.top&&pt.y<box.bottom)return false;
+    }
+    return true;
+  }),'the held obstacle stays clear along the actual painted stroke');
+  await page.keyboard.press('Escape');await page.mouse.up();
+  assert.equal(await otherWire.getAttribute('d'),previous);
+  const to=[short.x+18,short.y+short.height+35];
+  await page.mouse.move(sound.x+10,sound.y+12);await page.mouse.down();await page.mouse.move(...to,{steps:14});
+  assert.notEqual(await wire.getAttribute('d'),originalPath,'both ends track the current preview');
+  assert.match(await frame.locator('.story-drop-status').textContent(),/自由摆放/);
+  assert.deepEqual(await state(),original);
+  await page.mouse.up();
+  const moved=await state();
+  assert.deepEqual(moved.edges,original.edges);
+  for(const id of ['opening','ending'])
+    assert.equal(moved.nodes.find(n=>n.id===id).w,original.nodes.find(n=>n.id===id).w);
+  assert(!moved.nodes.find(n=>n.id==='sound').storyParent);
+  await page.keyboard.press('Control+z');assert.deepEqual(await state(),original);
+  await page.mouse.move(sound.x+10,sound.y+12);await page.mouse.down();
+  await page.mouse.move(sound.x+165,sound.y-130,{steps:8});await page.mouse.up();
+  assert.deepEqual((await state()).nodes.filter(n=>n.storyRole),original.nodes.filter(n=>n.storyRole));
+  assert.deepEqual((await state()).edges,original.edges);
+  await page.close();
+  console.log('A shared reference remains free in a ragged card row and at a distance; live path, widths, endpoints and undo verified.');
+}
+
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-socket-trial-'));
   const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
@@ -382,6 +445,7 @@ async function run(){
     const response=await fetch(base+'/api/boards/connections',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
     assert.equal(response.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+    await exerciseSharedReference(browser,base);
     await exerciseOutletGeometry(browser,base);
     await exercise(browser,base,sample);
     await exerciseKinds(browser,base,sample);

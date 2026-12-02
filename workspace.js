@@ -1384,23 +1384,50 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channel
  const nearby=(prior||[]).filter(([u,v])=>Math.max(u.x,v.x)>=left-60&&Math.min(u.x,v.x)<=right+60&&
   Math.max(u.y,v.y)>=top-60&&Math.min(u.y,v.y)<=bottom+60);
  let best=null;
- // Prefer one readable stroke when it leaves both ports on their outward
- // faces and misses the intervening cards. Compare it with detours below.
- if(prior&&distance>0){
-  const dx=q.x-p.x,dy=q.y-p.y,v=connectorVectors[from],w=connectorVectors[to];
-  const mid={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
-  const labelClear=!labelLines.length||boxes.every(box=>mid.x+halfWidth<box.x||mid.x-halfWidth>box.x+box.w||
-   mid.y-3<box.y||mid.y-22-(labelLines.length-1)*16>box.y+box.h);
-  if(dx*v.x+dy*v.y>distance*.18&&dx*w.x+dy*w.y< -distance*.18&&labelClear&&
-     !boxes.some(box=>box.id!==sourceId&&box.id!==targetId&&wireHitsBox(p,q,box))){
-   let score=distance+16;
-   for(const lane of channels){
-    const segment=lane.vertical?[{x:lane.at,y:lane.start},{x:lane.at,y:lane.end}]:
-     [{x:lane.start,y:lane.at},{x:lane.end,y:lane.at}];
-    score+=wireConflict(p,q,segment);
+ // Test the direct line, then a single bend just outside a blocking card.
+ // Ports retain their exit direction, including when the target moves.
+ const outward=(side,dx,dy)=>dx*connectorVectors[side].x+dy*connectorVectors[side].y>.18*Math.hypot(dx,dy);
+ const labelFits=mid=>!labelLines.length||boxes.every(box=>mid.x+halfWidth<box.x||mid.x-halfWidth>box.x+box.w||
+  mid.y-3<box.y||mid.y-22-(labelLines.length-1)*16>box.y+box.h);
+ const occupied=nearby.concat(channels.map(lane=>lane.vertical?
+  [{x:lane.at,y:lane.start},{x:lane.at,y:lane.end}]:[{x:lane.start,y:lane.at},{x:lane.end,y:lane.at}]));
+ function tryOpenPath(points){
+  const first=points[1],last=points.at(-2);
+  if(!outward(from,first.x-p.x,first.y-p.y)||!outward(to,last.x-q.x,last.y-q.y))return;
+  let score=points.length*8,longest=-1,mid=null;
+  for(let i=1;i<points.length;i++){
+   const start=points[i-1],end=points[i],length=Math.hypot(end.x-start.x,end.y-start.y);
+   if(boxes.some(box=>!(i===1&&box.id===sourceId||i===points.length-1&&box.id===targetId)&&wireHitsBox(start,end,box)))return;
+   score+=length;
+   for(const line of occupied)score+=wireConflict(start,end,line);
+   if(best&&score>=best.score)return;
+   if(length>longest){
+    for(const f of [.5,.25,.75]){
+     const at={x:start.x+(end.x-start.x)*f,y:start.y+(end.y-start.y)*f};
+     if(labelFits(at)){mid=at;longest=length;break}
+    }
    }
-   for(const line of nearby)score+=wireConflict(p,q,line);
-   best={points:[p,q],mid,score};
+  }
+  if(mid)best={points,mid,score};
+ }
+ if(prior&&distance>0){
+  tryOpenPath([p,q]);
+  // An unobstructed straight segment is the shortest possible result.
+  if(best&&best.score<=distance+16.000001){
+   prior.push([p,q]);
+   return {path:'M '+p.x+' '+p.y+' L '+q.x+' '+q.y,mid:best.mid};
+  }
+  const blockers=boxes.filter(box=>box.id!==sourceId&&box.id!==targetId&&wireHitsBox(p,q,box));
+  // More than two intervening cards call for the lane search below.
+  if(blockers.length<=2)for(const box of blockers){
+   const x1=box.x-14,x2=box.x+box.w+14,y1=box.y-14,y2=box.y+box.inkHeight+14;
+   const corners=[{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+   for(let i=0;i<corners.length;i++){
+    const corner=corners[i],next=corners[(i+1)%corners.length];
+    tryOpenPath([p,corner,q]);
+    tryOpenPath([p,corner,next,q]);
+    tryOpenPath([p,next,corner,q]);
+   }
   }
  }
  function consider(turns){
@@ -1441,7 +1468,7 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channel
    for(const {l,r} of segments){
     for(const f of [.5,.25,.75]){
      const x=l.x+(r.x-l.x)*f,y=l.y+(r.y-l.y)*f;
-     if(boxes.every(box=>x+halfWidth<box.x||x-halfWidth>box.x+box.w||y-3<box.y||y-22-(labelLines.length-1)*16>box.y+box.h)){
+     if(labelFits({x,y})){
       mid={x,y};clear=true;break;
      }
     }

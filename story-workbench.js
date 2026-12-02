@@ -92,8 +92,7 @@
  }
  function paintBank(group,bank,looseBoxes){
   const {x,y,w,h}=bank;
-  ownershipPath(group,'story-bank','M '+x+' '+y+' V '+(y+h-3)+' Q '+x+' '+(y+h)+' '+(x+3)+' '+(y+h)+
-   ' H '+(x+w-3)+' Q '+(x+w)+' '+(y+h)+' '+(x+w)+' '+(y+h-3)+' V '+y);
+  ownershipPath(group,'story-bank',bank.path);
   const outline=group.querySelector('.story-bank');
   if(group.firstElementChild!==outline)group.prepend(outline);
   // A free card can sit over a group as the Part expands. Leave a paper
@@ -475,21 +474,36 @@
   const subtreeDepth=Math.max(...[...g.ids].map(id=>g.base.numbers.get(id)?.split('.').length||0))-g.base.numbers.get(g.node.id).split('.').length+1;
   return depth+subtreeDepth<=maximumDepth;
  }
- function stackTarget(g,point){
-  for(const [id,children] of g.base.children){
-   if(!isPart(g.base.byId.get(id)))continue;
-   const boxes=children.filter(child=>child.type!=='frame').map(child=>g.base.boxes.get(child.id));
-   if(!boxes.length)continue;
-   const extra=g.drop?.parentId===id?5:0;
-   if(g.base.parents.get(g.node.id)===id){
-    if(boxes.some(box=>contains(box,point,14+extra)))return id;
-   }else if(boxes.some(box=>contains(box,point,-Math.min(6,box.w/4,box.h/4))))return id;
+ // Only visible destinations capture a card. Empty space between a short
+ // note and a tall image can still be used for an independent reference.
+ function cardDestination(tree,point,accept,currentOwner,previousOwner){
+  let container=null,area=Infinity;
+  for(const [id,box] of tree.boxes){
+   const node=tree.byId.get(id);
+   if(!role(node)||!accept(node))continue;
+   const h=isPart(node)?tree.headerByPart.get(id):box.h;
+   if(box.w*h<area&&contains({...box,h},point,previousOwner===id?4:0)){
+    container=id;area=box.w*h;
+   }
   }
-  g.cardBanks??=branches(g.base,g.base.boxes).filter(group=>group.bank);
-  const bank=g.cardBanks.find(group=>admissible(g,g.base.byId.get(group.id))&&contains(group.bank,point));
-  return bank?.id??null;
+  if(container)return {id:container,append:true};
+  for(const [id,columns] of tree.columnsByOwner){
+   if(!accept(tree.byId.get(id)))continue;
+   let previous=null;
+   for(const [card] of columns){
+    const box=tree.boxes.get(card.id);
+    const padding=currentOwner===id?14:previousOwner===id?4:0;
+    if(contains(box,point,padding))return {id};
+    if(previous){
+     const start=previous.x+previous.w,top=Math.max(previous.y,box.y);
+     const bottom=Math.min(previous.y+previous.h,box.y+box.h);
+     if(point.x>=start&&point.x<=box.x&&point.y>=top&&point.y<=bottom)return {id};
+    }
+    previous=box;
+   }
+  }
+  return {};
  }
-
  function approachingPocket(offer,point,z){
   const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
   const progress=dy/travel;
@@ -688,10 +702,8 @@
 
  function cardDrop(g,point){
   const {base}=g;
-  const candidates=[...base.boxes].filter(([id,box])=>role(base.byId.get(id))&&admissible(g,base.byId.get(id))&&
-    contains(box,point, g.drop?.parentId===id?4:0));
-  candidates.sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h);
-  const parentId=stackTarget(g,point)||candidates[0]?.[0];
+  const {id:parentId,append}=cardDestination(base,point,node=>admissible(g,node),
+   base.parents.get(g.node.id),g.drop?.parentId);
   const peers=(base.children.get(parentId)||[]).filter(peer=>!g.ids.has(peer.id)&&!isPart(peer));
   if(!isPart(base.byId.get(parentId))||!(base.columnsByOwner.get(parentId)?.length>1)){
    const index=peers.findIndex(peer=>{
@@ -710,7 +722,7 @@
    const dist=dx*dx+dy*dy;
    if(dist<best){nearest={index,box};best=dist}
   }
-  if(!nearest||candidates.length)return {parentId,index:peers.length};
+  if(!nearest||append)return {parentId,index:peers.length};
   const {index,box}=nearest,lip=Math.min(10/view().z,box.h/4);
   const before=point.y<box.y+lip||(point.y<=box.y+box.h-lip&&point.x<box.x+box.w/2);
   return {parentId,index:before?index:index+1};
@@ -1170,9 +1182,7 @@
 
  function fileTarget(event){
   const point=worldPoint(event.clientX,event.clientY),result=currentLayout();
-  const frame=[...result.boxes].filter(([id,box])=>role(result.byId.get(id))&&contains(box,point))
-   .sort((a,b)=>a[1].w*a[1].h-b[1].w*b[1].h)[0]?.[0];
-  return branches(result,result.boxes).find(group=>group.bank&&contains(group.bank,point))?.id??frame;
+  return cardDestination(result,point,()=>true).id;
  }
  canvas.addEventListener('dragover',event=>{
   if(!enabled()||!anyStory()||event.target.closest('.inline-ui')||

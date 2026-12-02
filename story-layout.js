@@ -205,12 +205,22 @@
    let bank=null;
    if(cardBoxes.size){
     const owned=[...cardBoxes.values()];
-    const hasChildren=tree.children.get(id)?.some(node=>role(node)==='part');
-    const left=hasChildren?Math.max(part.x,Math.min(...owned.map(box=>box.x))-12):part.x;
-    const right=hasChildren?Math.min(part.x+part.w,Math.max(...owned.map(box=>box.x+box.w))+8):part.x+part.w;
+    const left=Math.max(part.x,Math.min(...owned.map(box=>box.x))-12);
+    const right=Math.min(part.x+part.w,Math.max(...owned.map(box=>box.x+box.w))+8);
     const top=Math.max(joint.y+6,Math.min(...owned.map(box=>box.y))-16);
     const bottom=Math.max(...owned.map(box=>box.y+box.h))+10;
     bank=rect(left,top,right-left,bottom-top);
+    // Trace the occupied row instead of filling space under a short card
+    // all the way to the bottom of its tallest neighbour.
+    const ordered=owned.sort((a,b)=>a.x-b.x),lower=[],upper=[];
+    for(let i=0;i<ordered.length;i++){
+     const box=ordered[i],prev=ordered[i-1],next=ordered[i+1];
+     const x1=prev?(prev.x+prev.w+box.x)/2:left;
+     const x2=next?(box.x+box.w+next.x)/2:right;
+     const y1=Math.max(top,box.y-16),y2=box.y+box.h+10;
+     upper.push([x1,y1],[x2,y1]);lower.push([x1,y2],[x2,y2]);
+    }
+    bank.path='M '+upper.concat(lower.reverse()).map(pt=>pt.join(' ')).join(' L ')+' Z';
    }
    const taps=[];
    const distributionY=bank&&(columns.length>1||columns[0]?.length>1)?Math.max(joint.y+5,bank.y-8):null;
