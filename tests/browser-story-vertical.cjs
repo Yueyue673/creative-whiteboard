@@ -194,6 +194,19 @@ async function exerciseTree(page,base){
   assert(find(initial,'meter-take').y+find(initial,'meter-take').h<find(initial,'first').y+find(initial,'first').h);
   if(process.env.STORY_TREE_PROOF) await page.screenshot({path:process.env.STORY_TREE_PROOF});
 
+  const layers=['meter-number','meter-close','first','middle'];
+  const widths=()=>Promise.all(layers.map(id=>node(id).evaluate(el=>el.getBoundingClientRect().width)));
+  const priorWidths=await widths(),source=await node('reference').boundingBox();
+  const outlet=await node('meter-number').locator('.port.bottom').boundingBox(),zoom=await frame.evaluate(()=>view().z);
+  await page.mouse.move(source.x+10,source.y+9);await page.mouse.down();
+  await move([outlet.x+outlet.width/2,outlet.y+outlet.height/2+9*zoom]);
+  assert.equal(await frame.evaluate(()=>gesture?.drop?.parentId),'meter-number');
+  const expanded=await widths();
+  layers.forEach((id,i)=>assert(expanded[i]>priorWidths[i]+10,'live expansion at '+id));
+  await page.mouse.up();
+  assert.equal(find(await read(),'reference').storyParent,'meter-number');
+  await undo();assert.deepEqual(await read(),initial);
+
   await move(await head('meter-number',.4));
   const pathFor=id=>frame.locator('[data-story-owner="'+id+'"] > .story-hierarchy-trail');
   for(const id of ['middle','first','meter-close'])assert(await pathFor(id).isVisible());
@@ -272,6 +285,42 @@ async function exerciseTracks(page,base){
   const read=()=>f.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
   const grab=(s,id)=>s.nodes.find(n=>n.id===id);
   const initial=await read(),c=await f.locator('#canvas').boundingBox();
+  // Insert an existing note at a nested composition's lower outlet.
+  const child=f.locator('#nodes>[data-id=inside]'),rail=child.locator('.story-layer-rail');
+  const beforeChild=await box('inside'),beforeParent=await box('two'),beforeRail=await rail.boundingBox();
+  const loose=await box('loose'),socket=await child.locator('.port.bottom').boundingBox();
+  const drop={x:socket.x+socket.width/2,y:socket.y+socket.height/2+9};
+  for(const cancel of [true,false]){
+    await page.mouse.move(loose.x+10,loose.y+12);await page.mouse.down();
+    await page.mouse.move(drop.x,drop.y,{steps:12});
+    assert.equal(await f.evaluate(()=>gesture?.drop?.parentId),'inside');
+    assert((await rail.boundingBox()).width>beforeRail.width+50,'nested rail expands before release');
+    assert((await box('two')).width>beforeParent.width+50,'width propagates to the enclosing Part');
+    assert.deepEqual(await read(),initial,'the preview does not mutate the board');
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+    if(!cancel){
+      assert.equal(grab(await read(),'loose').storyParent,'inside');
+      assert.deepEqual((await read()).edges,initial.edges);
+      await page.keyboard.press('Control+z');
+    }
+    assert.deepEqual(await read(),initial);
+  }
+
+  // Lift this inner strip into blank space, then keep moving within the
+  // same free drop slot. The floating timeline and owned note must follow.
+  const material=await box('glass'),sx=beforeRail.x+20,sy=beforeRail.y+beforeRail.height/2;
+  await page.mouse.move(sx,sy);await page.mouse.down();
+  for(const [dx,dy] of [[100,270],[174,300],[132,255]]){
+    await page.mouse.move(sx+dx,sy+dy,{steps:10});
+    assert.equal(await f.evaluate(()=>gesture?.drop?.intent),'free');
+    const floating=await f.getByRole('group',{name:'时间线 · 拉开窗',exact:true}).boundingBox();
+    const clip=await box('inside'),card=await box('glass');
+    assert(Math.abs(clip.x-beforeChild.x-dx)<1&&Math.abs(clip.y-beforeChild.y-dy)<1);
+    assert(Math.abs(floating.x-clip.x)<1&&Math.abs(floating.y+floating.height+2-clip.y)<1);
+    assert(Math.abs(card.x-material.x-dx)<1&&Math.abs(card.y-material.y-dy)<1);
+  }
+  await page.keyboard.press('Escape');await page.mouse.up();assert.deepEqual(await read(),initial);
   const far={x:c.x+400,y:c.y+365};
   for(const cancel of [true,false]){
     await start('two');await page.mouse.move(far.x,far.y,{steps:20});

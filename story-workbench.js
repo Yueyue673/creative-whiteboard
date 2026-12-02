@@ -13,9 +13,21 @@
  const timelines=new Map();
  const railHeight=22;
  let railTree=null,railsEditable=false;
- function drawTimelines(tree){
+ function placeTimeline(rail,first,last){
+  setRect(rail,{x:first.x,y:first.y-railHeight-2,w:last.x+last.w-first.x,h:railHeight});
+ }
+ function drawTimelines(tree,boxes){
   const editable=enabled();
-  if(railTree===tree&&editable===railsEditable)return;
+  // The landing layout is cached within a drop slot. A detached row still
+  // follows the lifted Part on every pointer move, including its live width.
+  const free=gesture?.type==='story'&&gesture.drop?.intent==='free'?gesture.drop.track.id:null;
+  if(railTree===tree&&editable===railsEditable){
+   if(free&&timelines.has(free)){
+    const box=boxes.get(gesture.node.id);
+    placeTimeline(timelines.get(free),box,box);
+   }
+   return;
+  }
   railTree=tree;railsEditable=editable;
   for(const [id,rail] of timelines)if(!tree?.tracks.has(id)){rail.remove();timelines.delete(id)}
   if(!tree)return;
@@ -47,8 +59,9 @@
     };
     world.append(rail);timelines.set(id,rail);
    }
-   const first=tree.boxes.get(parts[0].id),last=tree.boxes.get(parts.at(-1).id);
-   setRect(rail,{x:first.x,y:first.y-railHeight-2,w:last.x+last.w-first.x,h:railHeight});
+   const geometry=free&&free===id?boxes:tree.boxes;
+   const first=geometry.get(parts[0].id);
+   placeTimeline(rail,first,geometry.get(parts.at(-1).id));
    rail.tabIndex=editable?0:-1;
    rail.title=editable?'拖动整条时间线 · 方向键微调':'时间线';
    rail.setAttribute('aria-label','时间线 · '+parts[0].title);
@@ -168,7 +181,7 @@
  }
  const routingChannels=new Map();
  function showOwnership(result,boxes=result.boxes){
-  drawTimelines(result);
+  drawTimelines(result,boxes);
   paintedTree=result;paintedBoxes=boxes;lastFocus=null;
   const previous=connectorBoard===board?implicitEdges:new Map();
   connectorBoard=board;implicitEdges=new Map();ownedRoutes=new Map();branchCards=new Map();
@@ -347,6 +360,13 @@
      tab.append(...title.childNodes);
      title.append(tab);
     }
+    let rail=el.querySelector('.story-layer-rail');
+    if(depth>1){
+     if(!rail){
+      rail=document.createElement('span');rail.className='story-layer-rail';
+      rail.title='拖动这一段和它下面的内容';el.append(rail);
+     }
+    }else rail?.remove();
     let excerpt=el.querySelector('.part-excerpt');
     if(node.body?.trim()){
      if(!excerpt){excerpt=document.createElement('p');excerpt.className='part-excerpt';title?.after(excerpt)}
@@ -535,6 +555,11 @@
  }
  // Only visible destinations capture a card. Empty space between a short
  // note and a tall image can still be used for an independent reference.
+ function outletDistance(node,box,point){
+  const joint=whiteboardStoryLayout.outlet(box,node),dx=Math.abs(point.x-joint.x),dy=point.y-joint.y;
+  const radius=Math.min(box.w/2,Math.max(14,12/view().z));
+  return dx<=radius&&dy>=-Math.min(8,stemLength(node))&&dy<=32?Math.hypot(dx,dy):Infinity;
+ }
  function cardDestination(tree,point,accept,currentOwner,previousOwner){
   let container=null,area=Infinity;
   for(const [id,box] of tree.boxes){
@@ -561,7 +586,16 @@
     previous=box;
    }
   }
-  return {};
+  // The narrow strip immediately below each socket accepts an attachment,
+  // even before the first card exists. Empty areas beside it stay free.
+  let nearest=null,distance=Infinity;
+  for(const id of tree.numbers.keys()){
+   const node=tree.byId.get(id);
+   if(!accept(node))continue;
+   const d=outletDistance(node,tree.boxes.get(id),point);
+   if(d<distance){nearest=id;distance=d}
+  }
+  return nearest?{id:nearest,append:true}:{};
  }
  function approachingPocket(offer,point,z){
   const {entry,box}=offer,dy=point.y-entry.y,travel=box.y+box.h/2-entry.y;
@@ -761,8 +795,12 @@
 
  function cardDrop(g,point){
   const {base}=g;
-  const {id:parentId,append}=cardDestination(base,point,node=>admissible(g,node),
+  let {id:parentId,append}=cardDestination(base,point,node=>admissible(g,node),
    base.parents.get(g.node.id),g.drop?.parentId);
+  const previous=base.byId.get(g.drop?.parentId),shown=previous&&projection?.get(previous.id);
+  if(!parentId&&shown&&isPart(previous)&&Number.isFinite(outletDistance(previous,shown,point))){
+   parentId=previous.id;append=true;
+  }
   const peers=(base.children.get(parentId)||[]).filter(peer=>!g.ids.has(peer.id)&&!isPart(peer));
   if(!isPart(base.byId.get(parentId))||!(base.columnsByOwner.get(parentId)?.length>1)){
    const index=peers.findIndex(peer=>{

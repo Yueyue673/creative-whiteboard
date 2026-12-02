@@ -9,6 +9,13 @@
  background:var(--ui-panel,#f6f5ef);font:600 11px/14px "Segoe UI","Microsoft YaHei",sans-serif;white-space:nowrap;pointer-events:none}
 .story-timeline-grip svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.2;fill:none}
 .story-timeline:hover,.story-timeline:focus-visible{color:var(--connector-focus-ink,currentColor)}
+.story-layer-rail{
+ position:absolute;left:8px;right:8px;top:30px;height:12px;display:flex;align-items:center;gap:4px;
+ color:var(--connector-port-ink,currentColor);cursor:grab;touch-action:none
+}
+.story-layer-rail::before{content:"";width:9px;height:4px;border-block:1px solid currentColor;opacity:.8}
+.story-layer-rail::after{content:"";flex:1;border-top:1px solid currentColor;opacity:.32}
+.story-layer-rail:hover::after{opacity:.8}
 .story-timeline:focus-visible{outline:1px dashed currentColor;outline-offset:2px}
 .canvas-gesture .story-timeline{cursor:grabbing}
 .story-tools{position:absolute;top:12px;left:12px;z-index:12;color:var(--ui-text,#262d2f)}
