@@ -176,12 +176,12 @@
   return Math.abs(joint.x-x)<.01?'M '+joint.x+' '+joint.y+' V '+y:
    wirePath([joint,{x:joint.x,y:mid},{x,y:mid},{x,y}]);
  }
- function branches(tree,boxes,moving,visible){
+ function branches(tree,boxes,moving,visible,occupied){
   const groups=[];
   for(const id of tree.numbers.keys()){
    const part=boxes.get(id);
    if(!part)continue;
-   const joint=outlet(part,tree.byId.get(id)),source={x:joint.x,y:part.y+part.h},targets=[],rails=[];
+   const joint=outlet(part,tree.byId.get(id)),source={x:joint.x,y:part.y+part.h},targets=[],rails=[],channels=[];
    const columns=tree.columnsByOwner.get(id)||[];
    const cardBoxes=new Map(columns.flatMap(column=>column.map(node=>[node.id,boxes.get(node.id)]))
     .filter(([,box])=>box&&box.x>=part.x-.1&&box.x+box.w<=part.x+part.w+.1&&box.y>source.y));
@@ -203,7 +203,7 @@
     if(!cards.length)continue;
     if(column.length===1){
      const {id,box}=cards[0];
-     const x=box.x+box.w/2;
+     const x=box.x+box.w/2-(occupied?.get(id)?.has('top')?Math.min(16,box.w/4):0);
      const start=distributionY===null?joint:{x,y:distributionY};
      if(distributionY!==null)taps.push(x);
      targets.push({id,toSide:'top',path:fanPath(start,x,box.y),mid:{x:(start.x+x)/2,y:(start.y+box.y)/2}});
@@ -211,9 +211,10 @@
     }
     const settled=cards.filter(card=>moving?.has(id)||!moving?.has(card.id));
     const rail=Math.min(...(settled.length?settled:cards).map(card=>card.box.x))-10;
-    const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(card=>card.box.y+card.box.h/2);
+    const top=Math.min(...cards.map(card=>card.box.y)),ends=cards.map(({id,box})=>box.y+box.h/2-(occupied?.get(id)?.has('left')?Math.min(16,box.h/4):0));
     if(distributionY!==null){
      taps.push(rail);
+     channels.push({vertical:true,at:rail,start:distributionY,end:Math.max(...ends)});
      rails.push('M '+rail+' '+distributionY+' V '+Math.max(...ends));
     }else rails.push(fanPath(joint,rail,top-8)+' V '+Math.max(...ends));
     cards.forEach((card,i)=>targets.push({id:card.id,toSide:'left',path:'M '+rail+' '+ends[i]+' H '+card.box.x,
@@ -221,9 +222,10 @@
    }
    if(taps.length){
     const left=Math.min(...taps),right=Math.max(...taps),entry=Math.max(left,Math.min(right,joint.x));
+    if(right>left)channels.push({vertical:false,at:distributionY,start:left,end:right});
     rails.unshift(fanPath(joint,entry,distributionY)+' M '+left+' '+distributionY+' H '+right);
    }
-   groups.push({id,source,joint,bank,cardCount:cardBoxes.size,rails,targets});
+   groups.push({id,source,joint,bank,cardCount:cardBoxes.size,rails,targets,channels});
   }
   return groups;
  }

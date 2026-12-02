@@ -128,6 +128,7 @@ async function exercise(browser,base,sample){
     await page.mouse.move(area.x+34,area.y+area.height-80,{steps:16});
     assert.equal(await frame.evaluate(()=>gesture?.type),'story');
     assert.equal(await frame.evaluate(()=>gesture.drop?.parentId??null),null);
+    assert.equal(await normal(savedBranch.id).count(),0,'the old ownership wire leaves with the preview');
   };
   await detach();
   await page.keyboard.press('Escape');
@@ -233,6 +234,79 @@ async function exerciseKinds(browser,base,sample){
   console.log('Verified one Part outlet gesture across note, image, table, folder and outline, including visible snap ports.');
 }
 
+
+async function exerciseOutletGeometry(browser,base){
+  const part=(id,x,order)=>({id,type:'frame',storyRole:'part',title:id,x,y:0,w:200,h:42,storyOrder:order});
+  const note=(id,x,y,parent)=>({id,title:id,type:'note',body:'',x,y,w:210,h:110,storyParent:parent});
+  const data={name:'接头与手动引用',format:'creative-board',version:1,view:{x:100,y:100,z:1},storyOrigin:{x:0,y:0},
+    nodes:[part('first',0,0),part('next',240,1),note('owned',0,95,'first'),note('second',240,95,'first'),note('loose',240,315,null)],edges:[]};
+  assert.equal((await fetch(base+'/api/boards/outlet-geometry',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(data)})).status,200);
+  const page=await browser.newPage({viewport:{width:1360,height:900}});
+  await page.goto(base+'/?board=outlet-geometry');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='outlet-geometry'&&!pane(current()).state().loading);
+  const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const node=id=>frame.locator('#nodes > [data-id="'+id+'"]');
+  const at=async(loc,x=.5,y=.5)=>{const b=await loc.boundingBox();return [b.x+b.width*x,b.y+b.height*y]};
+  const drag=async(from,to)=>{await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(...to,{steps:12})};
+  const socketError=()=>frame.evaluate(()=>{
+    const stem=document.querySelector('[data-story-owner=first] .story-stem'),box=document.querySelector('#nodes>[data-id=first]').getBoundingClientRect();
+    const p=stem.getPointAtLength(0).matrixTransform(stem.getScreenCTM());
+    return Math.hypot(p.x-box.x-box.width/2,p.y-box.bottom);
+  });
+  await node('loose').click({position:{x:6,y:8}});
+  const snapshot=()=>frame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges,origin:board.storyOrigin}));
+  const original=await snapshot(),ownedStart=await at(node('owned'));
+  const start=await at(node('first').locator('h3'));
+  await page.keyboard.down('Shift');await drag(start,[start[0]+70,start[1]-30]);await page.keyboard.up('Shift');
+  const gap=await socketError();
+  assert(gap<1,'During the mixed selection drag the socket is '+gap.toFixed(1)+' px away from its Part');
+  await page.keyboard.press('Escape');await page.mouse.up();assert((await socketError())<1);
+  assert.deepEqual(await snapshot(),original,'Escape restores the complete selection placement');
+  await drag(start,[start[0]+120,start[1]+165]);
+  const moved=await at(node('owned'));
+  assert(Math.abs(moved[0]-ownedStart[0]-120)<1&&Math.abs(moved[1]-ownedStart[1]-165)<1);
+  assert.deepEqual(await snapshot(),original,'the drag only projects positions');
+  await page.mouse.up();
+  assert((await socketError())<1);
+  assert.deepEqual(await at(node('owned')),moved,'committing does not shift the owned card');
+  await page.keyboard.press('Control+z');assert.deepEqual(await snapshot(),original);
+  const owned=node('owned'),end=await at(owned.locator('.port.top'));
+  await drag(await at(node('next').locator('.port.bottom')),end);await page.mouse.up();
+  const terminals=await frame.evaluate(()=>{
+    const line=document.querySelector('#edgePaths .connector-line'),branch=document.querySelector('.story-branch[data-story-card=owned]');
+    const tail=p=>p.getPointAtLength(p.getTotalLength());
+    return Math.abs(tail(line).x-tail(branch).x);
+  });
+  assert(terminals>=10,'reference and ownership land '+terminals+' px apart');
+  const nearBus=await frame.evaluate(()=>{
+    const path=document.querySelector('#edgePaths .connector-line');
+    const trunk=document.querySelector('[data-story-owner=first] .story-trunk');
+    const end=trunk.getPointAtLength(trunk.getTotalLength()),bounds=trunk.getBBox();
+    let run=0,longest=0;
+    for(let d=0;d<path.getTotalLength();d+=2){
+      const p=path.getPointAtLength(d);
+      run=Math.abs(p.y-end.y)<6&&p.x>=bounds.x&&p.x<=bounds.x+bounds.width?run+2:0;
+      longest=Math.max(longest,run);
+    }
+    return longest;
+  });
+  assert(nearBus<20,'manual wire shadows the ownership rail for '+nearBus+' px');
+  await drag(await at(node('first').locator('.port.bottom')),end);await page.mouse.up();
+  const ids=await frame.evaluate(()=>board.edges.map(e=>e.id));assert.equal(ids.length,2);
+  const card=await at(owned,.1,.12);
+  await drag(card,[card[0]+80,card[1]+230]);await page.mouse.up();
+  const after=await frame.evaluate(()=>({parent:board.nodes.find(n=>n.id==='owned').storyParent,edges:board.edges.map(e=>e.id)}));
+  assert(!after.parent);assert.deepEqual(after.edges,ids,'moving out only removes the ownership branch');
+  await page.keyboard.press('Control+z');
+  assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='owned').storyParent),'first');
+  assert(await frame.evaluate(()=>whiteboardPane.flush()));
+  await page.reload();await page.waitForFunction(()=>pane(current())?.state()?.boardId==='outlet-geometry'&&!pane(current()).state().loading);
+  const reopened=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  assert.deepEqual(await reopened.evaluate(()=>board.edges.map(e=>e.id)),ids);
+  await page.close();
+  console.log('Verified live socket alignment, separate card landings, manual links after detachment, undo and reload.');
+}
+
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-socket-trial-'));
   const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;
@@ -249,6 +323,7 @@ async function run(){
     const response=await fetch(base+'/api/boards/connections',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
     assert.equal(response.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+    await exerciseOutletGeometry(browser,base);
     await exercise(browser,base,sample);
     await exerciseKinds(browser,base,sample);
   }finally{

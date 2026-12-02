@@ -178,7 +178,7 @@ async function exerciseTree(page,base){
     const a=find(initial,left),b=find(initial,right),outer=find(initial,parent);
     assert.equal(a.y,b.y);
     assert(a.x+a.w<b.x&&b.x+b.w<=outer.x+outer.w&&a.y>outer.y);
-    assert.equal(await frame.locator('[data-story-owner="'+parent+'"] .story-hierarchy').count(),1);
+    assert.equal(await frame.locator('[data-story-owner="'+parent+'"] .story-hierarchy').count(),0);
   }
   assert.equal(find(initial,'meter-take').storyParent,'meter-number');
   assert(find(initial,'meter-take').y+find(initial,'meter-take').h<find(initial,'first').y+find(initial,'first').h);
@@ -188,8 +188,7 @@ async function exerciseTree(page,base){
   const pathFor=id=>frame.locator('[data-story-owner="'+id+'"] > .story-hierarchy-trail');
   for(const id of ['middle','first','meter-close'])assert(await pathFor(id).isVisible());
   assert.equal(await pathFor('second').count(),0);
-  assert.notEqual(await pathFor('meter-close').getAttribute('d'),
-    await frame.locator('[data-story-owner=meter-close] > .story-hierarchy').getAttribute('d'));
+  assert(await pathFor('meter-close').getAttribute('d'),'hover reveals the ancestry of the inspected child');
   assert.equal(new Set(await Promise.all(['first','meter-close'].map(id=>
     node(id).evaluate(el=>getComputedStyle(el).getPropertyValue('--folio-stock'))))).size,2);
 

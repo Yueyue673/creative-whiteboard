@@ -1338,12 +1338,16 @@ function naturalConnectorSides(a,b,from=null,to=null){
  }
  return best;
 }
-function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label=''){
+function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channels=[]){
  const lead=(p,side,length)=>({x:p.x+connectorVectors[side].x*length,y:p.y+connectorVectors[side].y*length});
  const distance=Math.hypot(q.x-p.x,q.y-p.y),stub=Math.min(26,Math.max(4,distance/3));
- const a=lead(p,from,stub),b=lead(q,to,stub);
+ const a=lead(p,from,stub),b=lead(q,to,channels.length?Math.min(8,stub):stub);
  const midX=(a.x+b.x)/2,midY=(a.y+b.y)/2;
  const xs=new Set([midX]),ys=new Set([midY]);
+ for(const channel of channels){
+  const lanes=channel.vertical?xs:ys;
+  lanes.add(channel.at-16);lanes.add(channel.at+16);
+ }
  const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),top=Math.min(a.y,b.y),bottom=Math.max(a.y,b.y);
  for(const box of boxes){
   if(box.x>right+60||box.x+box.w<left-60||box.y>bottom+60||box.y+box.h<top-60)continue;
@@ -1373,6 +1377,12 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label=''){
     if(i===1&&box.id===sourceId||i===points.length-1&&box.id===targetId)continue;
     if(x2>box.x-4&&x1<box.x+box.w+4&&y2>box.y-4&&y1<box.y+box.inkHeight+4)score+=10000;
    }
+   for(const channel of channels){
+    const vertical=x1===x2;
+    if(vertical!==channel.vertical||Math.abs((vertical?x1:y1)-channel.at)>=12)continue;
+    const overlap=Math.min(vertical?y2:x2,channel.end)-Math.max(vertical?y1:x1,channel.start);
+    if(overlap>6)score+=8*overlap;
+   }
    segments.push({l,r,length});
   }
   if(best&&score>=best.score)return;
@@ -1396,6 +1406,16 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label=''){
  consider([{x:a.x,y:b.y}]);consider([{x:b.x,y:a.y}]);
  for(const x of xs)consider([{x,y:a.y},{x,y:b.y}]);
  for(const y of ys)consider([{x:a.x,y},{x:b.x,y}]);
+ // Leave a shared card bank through its gutter before approaching the card port.
+ for(const channel of channels){
+  if(channel.vertical){
+   for(const x of [channel.at-16,channel.at+16])for(const y of ys)
+    consider([{x:a.x,y},{x,y},{x,y:b.y}]);
+  }else{
+   for(const y of [channel.at-16,channel.at+16])for(const x of xs)
+    consider([{x,y:a.y},{x,y},{x:b.x,y}]);
+  }
+ }
  // When both headings obstruct a crossing, leave each group through its
  // outside gutter and use the clear space above or below the intervening row.
  if(boxes.length&&(!best||best.score>=2000)){
@@ -1519,7 +1539,7 @@ drawEdges=function(changedIds=null){
  const svg=connectorSvg,set=setConnectorAttribute;
  // Read every required card size before changing any SVG path or label.
  for(const e of board.edges){if(changedIds&&existing.has(e.id)&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;const a=lookup.get(e.from),b=lookup.get(e.to);if(a&&b){connectorBounds(a);connectorBounds(b)}}
- for(const e of board.edges){const a=lookup.get(e.from),b=lookup.get(e.to);if(!a||!b)continue;alive.add(e.id);let el=existing.get(e.id);if(changedIds&&el&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;
+ for(const e of board.edges){const a=lookup.get(e.from),b=lookup.get(e.to);if(!a||!b||window.whiteboardStory?.hidePreviewEdge?.(e.id))continue;alive.add(e.id);let el=existing.get(e.id);if(changedIds&&el&&!changedIds.has(e.from)&&!changedIds.has(e.to))continue;
   const sides=naturalConnectorSides(a,b,e.portsExplicit?e.fromSide:null,e.portsExplicit?e.toSide:null);
   const curve=window.whiteboardStory?.ownedConnectorRoute(e.id)||window.whiteboardStory?.cardRelationRoute(a,b,sides,e.label)||connectorWire(sides);
   const connector=paintConnector(el,e,curve);

@@ -68,10 +68,6 @@
 #nodes>.node.story-dragged>.block-actions,#nodes>.node.story-dragged>.port{display:none}
 #nodes>.node.story-drop-target{outline:2px solid #417a70;outline-offset:2px}
 .story-ownership-lines{pointer-events:none}
-#links .story-ownership-lines .story-hierarchy{
- fill:none;stroke:color-mix(in srgb,var(--connector-focus-ink) 65%,transparent);stroke-dasharray:2 3;
- stroke-width:1px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none
-}
 #links .story-ownership-lines .story-hierarchy-trail{
  fill:none;stroke:var(--connector-focus-ink);stroke-width:1.6px;stroke-dasharray:2 3;
  stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none

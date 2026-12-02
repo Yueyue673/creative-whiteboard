@@ -73,6 +73,7 @@
  let paintedTree=null,paintedBoxes=null;
  // Ownership supplies a visible default wire even on boards saved before
  // Parts had interactive links. Only an authored relationship goes in edges.
+ const previewHiddenBranches=new Set();
  let connectorBoard=null,implicitEdges=new Map(),ownedRoutes=new Map(),branchCards=new Map();
  const pairKey=(owner,child)=>JSON.stringify([owner,child]);
  const usesPartOutlet=(edge,owner,child)=>
@@ -82,7 +83,7 @@
  function ownedConnectorRoute(id){return connectorBoard===board?ownedRoutes.get(id):null}
  function nameImplicitConnector(edge,label){
   if(implicitConnector(edge.id)!==edge||!label)return;
-  const authored={...edge,id:uid(),label};
+  const authored={...edge,id:uid(),label,storyBranch:true};
   board.edges.push(authored);edgeId=authored.id;
  }
  function disconnectBranch(id){
@@ -116,34 +117,49 @@
   setConnectorAttribute(mask.lastElementChild,'d',holes.map(box=>
    'M '+(box.x-6)+' '+(box.y-6)+' h '+(box.w+12)+' v '+(box.h+12)+' h '+(-box.w-12)+' Z').join(' '));
  }
+ const routingChannels=new Map();
  function showOwnership(result,boxes=result.boxes){
   paintedTree=result;paintedBoxes=boxes;lastFocus=null;
   const previous=connectorBoard===board?implicitEdges:new Map();
   connectorBoard=board;implicitEdges=new Map();ownedRoutes=new Map();branchCards=new Map();
-  const authored=new Map(),ids=new Set();
-  for(const edge of board.edges){
+  const authored=new Map(),ids=new Set(),occupied=new Map();
+  previewHiddenBranches.clear();
+  routingChannels.clear();
+  withConnectorGeometry(()=>{for(const edge of board.edges){
    ids.add(edge.id);
    const forward=result.parents.get(edge.to)===edge.from&&usesPartOutlet(edge,edge.from,edge.to);
    const reverse=result.parents.get(edge.from)===edge.to&&usesPartOutlet(edge,edge.to,edge.from);
-   if(!forward&&!reverse)continue;
+   if(edge.storyBranch===true&&!forward&&!reverse&&gesture?.base&&
+      (gesture.base.parents.get(edge.to)===edge.from||gesture.base.parents.get(edge.from)===edge.to)){
+    previewHiddenBranches.add(edge.id);continue;
+   }
+   if(edge.storyBranch!==true||!forward&&!reverse){
+    const a=result.byId.get(edge.from),b=result.byId.get(edge.to);
+    if(a&&b&&(result.parents.has(a.id)||result.parents.has(b.id))){
+     const sides=naturalConnectorSides(a,b,edge.portsExplicit?edge.fromSide:null,edge.portsExplicit?edge.toSide:null);
+     for(const [node,side] of [[a,sides.from],[b,sides.to]])if(result.parents.has(node.id)){
+      if(!occupied.has(node.id))occupied.set(node.id,new Set());
+      occupied.get(node.id).add(side);
+     }
+    }
+    continue;
+   }
    const key=forward?pairKey(edge.from,edge.to):pairKey(edge.to,edge.from);
    if(!authored.has(key))authored.set(key,[]);
    authored.get(key).push(edge);
-  }
+  }});
   const existing=new Map([...ownershipLines.children].map(el=>[el.dataset.storyOwner,el]));
   const looseBoxes=[...result.byId.values()].filter(node=>!isPart(node)&&!result.parents.has(node.id))
    .map(node=>boxes.get(node.id)||node);
   const visible=(owner,child)=>child.storyHiddenOutlet!==owner||authored.has(pairKey(owner,child.id));
-  for(const {id,source,joint,bank,cardCount,rails,targets} of branches(result,boxes,gesture?.ids,visible)){
+  for(const {id,source,joint,bank,cardCount,rails,targets,channels} of branches(result,boxes,gesture?.ids,visible,occupied)){
+   routingChannels.set(id,channels);
    let group=existing.get(id);
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    group.classList.toggle('story-card-bank',cardCount>1);
    if(bank)paintBank(group,bank,looseBoxes);
    else group.querySelectorAll('.story-bank,.story-bank-mask').forEach(el=>el.remove());
-   const structure=hierarchy(result,id,boxes,gesture?.ids);
-   if(structure)ownershipPath(group,'story-hierarchy',structure);
-   else group.querySelector('.story-hierarchy')?.remove();
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
    if(rails.length)ownershipPath(group,'story-trunk',rails.join(' '));
    else group.querySelector('.story-trunk')?.remove();
@@ -359,19 +375,23 @@
   }
  }
  const scheduleFit=()=>{if(!pendingFit)pendingFit=requestAnimationFrame(fitCards)};
+ let drawingStoryNodes=false;
  const beforeDraw=drawNodes;
  drawNodes=function(){
   if(!anyStory()){
-   paintedTree=null;paintedBoxes=null;lastFocus=null;
+   paintedTree=null;paintedBoxes=null;lastFocus=null;routingChannels.clear();previewHiddenBranches.clear();
    $('edgePaths').classList.remove('story-line-focus');
    if(ownershipLines.firstChild)ownershipLines.replaceChildren();
    return beforeDraw();
   }
-  const result=gesture?.type==='story'?(gesture.preview||gesture.base):reflow();
-  beforeDraw();
+  const previewing=gesture?.type==='story'||gesture?.type==='story-group';
+  const result=previewing?(gesture.preview||gesture.base):reflow();
+  drawingStoryNodes=true;
+  try{beforeDraw()}finally{drawingStoryNodes=false}
   storyCardAppearance(result);
-  if(projection)paintProjection(projection,gesture?.ids);else showOwnership(result);
-  showLineFocus(gesture?.base||result);
+  if(projection)paintProjection(projection,gesture?.ids);
+  showOwnership(result,projection||result.boxes);
+  drawEdges();
   if(board.nodes.some(auto))scheduleFit();
  };
  document.addEventListener('input',event=>{if(event.target.closest('.story-auto,.node[data-story-role]'))scheduleFit()});
@@ -386,9 +406,10 @@
  const originalAnchor=anchor;
  const drawManualEdges=drawEdges;
  drawEdges=function(changedIds){
+  if(drawingStoryNodes)return;
   // A third card can move across a hand-drawn relation even if its ends stay still.
   drawManualEdges(paintedTree?.roots.length?null:changedIds);
-  if(board&&paintedTree)showLineFocus(gesture?.type==='story'?gesture.base:paintedTree);
+  if(board&&paintedTree)showLineFocus(paintedTree);
  };
  anchor=function(n,side){
   const source=gesture?.type==='story-stem'&&gesture.node===n?{storyStemLength:gesture.length}:n;
@@ -403,7 +424,13 @@
   const pass=connectorReadPass;
   if(pass&&pass.storyObstacles===undefined)pass.storyObstacles=scene();
   const boxes=(pass?pass.storyObstacles:scene())||[obstacle(a),obstacle(b)];
-  return connectorWire(sides,boxes,a.id,b.id,label);
+  const owners=new Set();
+  for(const endpoint of [a,b]){
+   let id=endpoint.id;
+   while(id&&!owners.has(id)){owners.add(id);id=paintedTree?.parents.get(id)}
+  }
+  const channels=[...owners].flatMap(id=>routingChannels.get(id)||[]);
+  return connectorWire(sides,boxes,a.id,b.id,label,channels);
  }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
@@ -746,7 +773,7 @@
   function tick(now){
    if(gesture!==g||g.motion!==motion)return;
    const pending=advance(now);
-   showOwnership(g.base,projection);
+   showOwnership(g.preview,projection);
    drawEdges();
    if(pending)motion.frame=requestAnimationFrame(tick);else g.motion=null;
   }
@@ -777,7 +804,7 @@
   }
   paintProjection(boxes,g.ids,!placementChanged);
   if(placementChanged)storyCardAppearance(preview);
-  showOwnership(g.base,boxes);
+  showOwnership(g.preview,boxes);
   const parent=g.base.byId.get(g.drop?.parentId);
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
@@ -852,7 +879,12 @@
   const normal=!enabled()||event.button!==0||space||event.shiftKey||gesture||!node||
    event.target.closest('.inline-ui,[data-port],.resize,button,a,input,textarea,select,video,audio,[contenteditable]');
   if(!active||normal||node.type==='frame'&&!role(node)||selected.has(node.id)&&selected.size>1||
-     !role(node)&&!node.storyParent&&!board.nodes.some(role))return pointerDown.call(this,event);
+     !role(node)&&!node.storyParent&&!board.nodes.some(role)){
+   pointerDown.call(this,event);
+   if(enabled()&&gesture?.type==='move'&&gesture.points?.some(p=>paintedTree?.parents.has(p.id)||role(paintedTree?.byId.get(p.id))))
+    beginGroupMove(gesture);
+   return;
+  }
   const base=currentLayout(),start=worldPoint(event.clientX,event.clientY),ids=descendants(base,node.id);
   gesture={type:'story',pointerId:event.pointerId,start,node,base,ids,origin:origin(),
    original:new Map([...ids].map(id=>[id,xywh(base.byId.get(id))]))};
@@ -872,6 +904,62 @@
   node.storyStemLength=length;
   render();change();
  }
+ // Use one unpublished placement for selected Parts, descendants, cards and wires.
+ function beginGroupMove(g){
+  const base=currentLayout(),ids=new Set(g.points.map(p=>p.id));
+  for(const id of [...ids])for(const child of descendants(base,id))ids.add(child);
+  const roots=[...ids].filter(id=>!ids.has(base.parents.get(id))).map(id=>base.byId.get(id));
+  const rows=new Map();
+  for(const node of roots.filter(isPart)){
+   const parent=base.parents.get(node.id),track=trackOf(node);
+   const key=parent?'parent:'+parent:'row:'+JSON.stringify(track?.id??null);
+   let row=rows.get(key);
+   if(!row){
+    const complete=!parent&&base.tracks.get(track?.id??null)?.every(n=>ids.has(n.id));
+    row={members:[],id:complete?(track?.id??null):uid()};rows.set(key,row);
+   }
+   row.members.push(node);
+  }
+  for(const row of rows.values())row.members.sort((a,b)=>(a.storyOrder||0)-(b.storyOrder||0));
+  Object.assign(g,{type:'story-group',base,ids,roots,rows,origin:origin()});
+ }
+ function moveGroup(g,point){
+  const dx=point.x-g.start.x,dy=point.y-g.start.y;
+  if(!g.changed&&Math.hypot(dx,dy)*view().z<5)return;
+  g.changed=true;g.nextOrigin=g.origin;
+  const edits=new Map(g.roots.map(n=>[n.id,{...n,x:n.x+dx,y:n.y+dy}]));
+  for(const copy of edits.values()){
+   if(copy.storyParent){delete copy.storyParent;delete copy.storyOrder;delete copy.storyHiddenOutlet}
+  }
+  for(const row of g.rows.values()){
+   const first=row.members[0],start={x:first.x+dx,y:first.y+dy};
+   if(row.id===null)g.nextOrigin=start;
+   for(const [i,n] of row.members.entries()){
+    const copy=edits.get(n.id);setPartTrack(copy,row.id===null?null:{id:row.id,...start});copy.storyOrder=i;
+   }
+  }
+  g.edits=edits;
+  const tree=g.preview=layout(board.nodes.map(n=>edits.get(n.id)||n),g.nextOrigin,titleWidth);
+  projection=new Map(tree.boxes);
+  for(const node of edits.values())if(!projection.has(node.id))projection.set(node.id,xywh(node));
+  paintProjection(projection,g.ids);storyCardAppearance(tree);showOwnership(tree,projection);drawEdges();
+ }
+ function finishGroup(g,cancel){
+  gesture=null;projection=null;document.body.classList.remove('canvas-gesture');
+  if(!cancel&&g.changed&&enabled()){
+   undoPoint();board.storyOrigin=g.nextOrigin;
+   for(const node of g.roots){
+    const next=g.edits.get(node.id);
+    updateStoryParent(node,g.base,g.base.parents.get(node.id),next.storyParent);
+    if(isPart(node))setPartTrack(node,trackOf(next));
+    if(next.storyOrder===undefined)delete node.storyOrder;else node.storyOrder=next.storyOrder;
+    node.x=next.x;node.y=next.y;
+   }
+   change();
+  }
+  for(const el of host.children)el.classList.remove('story-dragged');
+  if(g.changed)render();else refreshSelectionUI();
+ }
  function startStemDrag(event,id){
   if(event.button!==0||!enabled()||gesture)return;
   const node=board.nodes.find(part=>part.id===id);
@@ -883,6 +971,10 @@
   canvas.setPointerCapture(event.pointerId);
  }
  canvas.onpointermove=function(event){
+  if(gesture?.type==='story-group'){
+   if(event.pointerId===gesture.pointerId)moveGroup(gesture,worldPoint(event.clientX,event.clientY));
+   return;
+  }
   if(gesture?.type==='story-stem'){
    const g=gesture;
    if(event.pointerId!==g.pointerId)return;
@@ -915,6 +1007,10 @@
  let lastPartTap=null;
  const finish=endGesture;
  endGesture=function(event,cancel=false){
+  if(gesture?.type==='story-group'){
+   if(event.pointerId===undefined||event.pointerId===gesture.pointerId)finishGroup(gesture,cancel);
+   return;
+  }
   if(gesture?.type==='story-stem'){
    const g=gesture;
    if(event.pointerId!==undefined&&event.pointerId!==g.pointerId)return;
@@ -980,7 +1076,7 @@
   if(oldParent!==parentId){
    delete node.storyHiddenOutlet;
    if(isPart(tree.byId.get(oldParent))){
-    const edges=board.edges.filter(edge=>!usesPartOutlet(edge,oldParent,node.id));
+    const edges=board.edges.filter(edge=>!(edge.storyBranch===true&&usesPartOutlet(edge,oldParent,node.id)));
     if(edges.length!==board.edges.length)board.edges=edges;
    }
   }
@@ -1037,7 +1133,7 @@
   return false;
  }
  window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,cardRelationRoute,
-  implicitConnector,ownedConnectorRoute,nameImplicitConnector,disconnectBranch,isPartAncestor,
+  hidePreviewEdge:id=>!!projection&&previewHiddenBranches.has(id),implicitConnector,ownedConnectorRoute,nameImplicitConnector,disconnectBranch,isPartAncestor,
   fitBounds:()=>ownershipLines.firstElementChild?ownershipLines.getBBox():null};
 
  function fileTarget(event){
