@@ -67,7 +67,7 @@ async function run(){
   assert(folio.overlaps&&folio.compact,'the cut label overlaps the folio and leaves the rest of its width clear');
   const tabInk=await page.locator('.tab[aria-current=true] .tab-open').evaluate(el=>getComputedStyle(el).color);
   assert.equal(tabInk,'rgb(246, 241, 229)');
-  assert.match(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/);
+  assert.equal(await frame.locator('#canvas').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
   const relation=frame.locator('[data-edge=given-relation] .connector-line');
   const graph=()=>frame.evaluate(()=>{
    const path=document.querySelector('[data-edge=given-relation] .connector-line'),owner=document.querySelector('.story-branch');

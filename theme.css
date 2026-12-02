@@ -382,11 +382,10 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  --archive-display:Georgia,"Noto Serif CJK SC","Songti SC",SimSun,serif;
  --archive-mono:ui-monospace,Consolas,"Microsoft YaHei",monospace;
  --archive-shoulder:polygon(0 0,calc(100% - 17px) 0,calc(100% - 13px) 2px,calc(100% - 4px) calc(100% - 3px),100% 100%,0 100%);
- --archive-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .68' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .18 0 0 0 0 .15 0 0 0 0 .1 .065 .065 .065 0 -.065'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h140v140H0z'/%3E%3C/svg%3E");
  --archive-ease:cubic-bezier(.2,.75,.25,1);
 }
 :root[data-appearance="archive-paper"] body #shellHeader{
- background:var(--archive-grain),#2e362f;border-bottom-color:#242923;color:var(--archive-paper)
+ background:#2e362f;border-bottom-color:#242923;color:var(--archive-paper)
 }
 :root[data-appearance="archive-paper"] #shellHeader .studio-brand{
  font:700 19px/1.15 var(--archive-display);letter-spacing:.07em;color:var(--archive-paper);border-color:#92968460
@@ -404,7 +403,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #shellHeader #shellStatus{color:#dbdfce}
 :root[data-appearance="archive-paper"] #shellHeader #shellMore>div{color:var(--ui-text)}
 :root[data-appearance="archive-paper"] body #tabHeaders{
- background:var(--archive-grain),var(--archive-index);border-bottom-color:var(--archive-rule)
+ background:var(--archive-index);border-bottom-color:var(--archive-rule)
 }
 :root[data-appearance="archive-paper"] body .tab-group{padding-bottom:0}
 :root[data-appearance="archive-paper"] body .tab{
@@ -422,12 +421,6 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] .tab .tab-open{font-weight:600;letter-spacing:.04em}
 :root[data-appearance="archive-paper"] body .tab-group.active-pane .tab[aria-current="true"]::after{content:none}
 :root[data-appearance="archive-paper"] .tab-group.active-pane .tab[aria-current="true"] button:hover{background:#ffffff20}
-:root[data-appearance="archive-paper"][data-canvas-pattern="plain"] body #canvas{
- background-color:var(--ui-canvas);
- background-image:radial-gradient(ellipse at 24% 12%,#fffcf3b0,transparent 70%),
-  linear-gradient(#eeeee860,#eeeee860),var(--archive-grain)!important;
- background-size:100% 100%,100% 100%,200px 200px
-}
 :root[data-appearance="archive-paper"] :is(#workspaceSidebar,#globalExplorer,#storyScripts){
  background:var(--ui-panel);border-color:var(--archive-edge)
 }
@@ -472,7 +465,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 @media(min-height:460px){
  :root[data-appearance="archive-paper"] #canvas.empty-start #empty{
   box-sizing:border-box;padding:clamp(16px,3vw,32px);text-align:left;
-  background:var(--archive-grain),var(--ui-panel);border:1px solid var(--archive-rule);border-radius:2px;
+  background:var(--ui-panel);border:1px solid var(--archive-rule);border-radius:2px;
   box-shadow:2px 3px 0 -1px var(--archive-stock),2px 3px 0 var(--archive-edge)
  }
  :root[data-appearance="archive-paper"] #canvas.empty-start #empty h1{
@@ -501,7 +494,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role]>.inner::before{
  content:"";position:absolute;inset:22px -1px -1px;pointer-events:none;border:1px solid var(--archive-rule);
- border-radius:0 4px 3px 2px;background:var(--archive-grain),var(--folio-stock);
+ border-radius:0 4px 3px 2px;background:var(--folio-stock);
  box-shadow:inset 0 1px #fff9,inset 0 -2px #62685519,0 2px 0 #42473822
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role]>.inner h3{
@@ -536,7 +529,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] .story-part-tab{
  display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:top;
  padding-inline:12px 29px;clip-path:var(--archive-shoulder);
- background:var(--archive-grain),var(--folio-stock);color:var(--archive-ink)
+ background:var(--folio-stock);color:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] .story-root .story-part-tab{
  background-color:var(--folio-tab);color:var(--folio-tab-ink)
@@ -564,9 +557,6 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  stroke:color-mix(in srgb,var(--archive-guide) 44%,transparent)
 }
 /* Print the rule on the slip, not over the authored text or artwork. */
-:root[data-appearance="archive-paper"] #nodes>.story-card.note .edit-scroll{
- background-image:var(--archive-grain)
-}
 :root[data-appearance="archive-paper"] #nodes>.story-word .read-layout .edit-scroll{
  display:flex;flex-direction:column;justify-content:center;scrollbar-gutter:auto
 }
@@ -582,9 +572,6 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 }
 :root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll .cell-images img{
  border-radius:0;outline:1px solid var(--paper-edge);outline-offset:-1px
-}
-:root[data-appearance="archive-paper"] #nodes>.story-card.image .edit-scroll{
- background:var(--archive-grain)
 }
 /* The photograph and caption keep their order when the editor opens. */
 :root[data-appearance="archive-paper"] #nodes>.story-card.image.story-auto .content-image{
@@ -696,7 +683,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
  }
 }
 :root[data-appearance="archive-paper"] #nodes>.node[data-story-role="folder"]>.inner h3{
- padding-inline-end:24px;background-image:var(--archive-grain)
+ padding-inline-end:24px
 }
 .relation-caption-paper{display:none;pointer-events:none}
 :root[data-appearance="archive-paper"] #links .relation-caption-paper{
@@ -716,7 +703,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 }
 :root[data-appearance="archive-paper"] #appearanceDialog input[type=range]::-webkit-slider-thumb{
  appearance:none;width:17px;height:17px;margin-top:-6.5px;border:1px solid #716e5f;border-radius:50%;
- background:radial-gradient(circle,var(--archive-guide) 18%,transparent 23%),var(--archive-grain),#f5edd9;
+ background:radial-gradient(circle,var(--archive-guide) 18%,transparent 23%),#f5edd9;
  box-shadow:inset 0 1px #fff,0 1px 2px #342e2238
 }
 :root[data-appearance="archive-paper"] #appearanceDialog input[type=range]:focus-visible{outline:2px solid var(--archive-guide);outline-offset:2px}
@@ -740,7 +727,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #creationDock .archive-tool[hidden]{display:none}
 :root[data-appearance="archive-paper"] #appearanceDialog input[type=range]{border:0;padding:0;box-shadow:none}
 :root[data-appearance="archive-paper"] body #canvas #creationDock{
- background:var(--archive-grain),#333c33!important;color:var(--archive-paper);border:1px solid #282f28;
+ background:#333c33!important;color:var(--archive-paper);border:1px solid #282f28;
  border-radius:5px;box-shadow:inset 0 1px #ffffff24,0 2px 0 #21251d66,0 5px 10px -5px #252a2150
 }
 :root[data-appearance="archive-paper"] #canvas #creationDock>button,
@@ -757,7 +744,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #canvas #creationDock :focus-visible{outline-color:#b2c6a0}
 :root[data-appearance="archive-paper"] #canvas #creationDock>details>div{color:var(--ui-text)}
 :root[data-appearance="archive-paper"] #boardPicker{
- border-radius:4px;background:var(--archive-grain),var(--ui-panel);
+ border-radius:4px;background:var(--ui-panel);
  box-shadow:0 3px 0 -1px var(--archive-stock),0 4px 0 -1px var(--archive-rule),0 18px 46px #26302336
 }
 :root[data-appearance="archive-paper"] #boardPicker h2{font-family:var(--archive-display);color:var(--archive-ink)}
