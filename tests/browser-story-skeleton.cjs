@@ -307,7 +307,7 @@ async function exercise(page, base) {
   assert.deepEqual(await boardState(),initial);
 
   await mouse.click(...await headerPoint('middle',.35));
-  const grip=node('middle').getByRole('button',{name:'上下拖动调节接头长度'});
+  const grip=node('middle').getByRole('button',{name:'上下拖动，调整出线长度'});
   const gripPoint=await point(grip),stemBefore=await geometry('middle');
   const portraitBeforeStem=await node('portrait').boundingBox();
   await mouse.move(...gripPoint);await mouse.down();

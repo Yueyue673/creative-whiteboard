@@ -128,7 +128,7 @@
       "id": "light",
       "type": "note",
       "title": "拍清表数",
-      "body": "先拍表盘，留住最后两位。\n手还没缩回去就切。",
+      "body": "先拍表盘，最后两位数要拍清楚。\n手还没缩回去就切。",
       "storyParent": "meter-close",
       "storyOrder": 0,
       "x": 294,
@@ -259,7 +259,7 @@
     {
       "id": "meter-finger",
       "title": "手收回前切",
-      "body": "留一点指尖碰到玻璃的声。",
+      "body": "留一点指尖碰玻璃的声音。",
       "storyParent": "meter-cut",
       "storyOrder": 0,
       "storyFit": true,

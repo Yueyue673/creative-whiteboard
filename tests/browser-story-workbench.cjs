@@ -215,7 +215,7 @@ async function run(){
    assert.equal(await frame.locator('.story-nest-slot.is-active:visible').count(),0,
     'a 12px dip just past the lower edge of a sibling cannot change ownership');
    assert.match(await preview.textContent(),new RegExp('插在「.*」'+(expectedOrder?'后':'前')+'$'));
-   assert(!/^移到成片/.test(await preview.textContent()),'a dip near the sibling row must not promote the Part');
+   assert(!/^移到顶层/.test(await preview.textContent()),'a dip near the sibling row must not promote the Part');
    await page.mouse.up();
    await parent(source,'story-middle');
    const settled=await state();
@@ -275,7 +275,7 @@ async function run(){
   await start('story-light');
   await move(outside);
   await preview.waitFor({state:'visible'});
-  assert.match(await preview.textContent(),/移到成片/);
+  assert.match(await preview.textContent(),/移到顶层/);
   assert.notEqual(await link(),pathBefore);
   assert.notEqual((await box('story-open')).x,doorBefore.x);
   assert.deepEqual(await box('story-spare'),other);
@@ -312,7 +312,7 @@ async function run(){
   const last=await point('story-end',.98),quietBefore=await box('story-quiet');
   const rootOrder=(await state()).nodes.find(n=>n.id==='story-open').storyOrder;
   await start('story-open');await move(last);
-  assert.match(await preview.textContent(),/移到成片 · 插在/);
+  assert.match(await preview.textContent(),/移到顶层，插在/);
   assert.notEqual((await box('story-quiet')).x,quietBefore.x);
   await page.mouse.up();
   assert.equal((await state()).nodes.find(n=>n.id==='story-open').storyOrder,2);
@@ -416,7 +416,7 @@ async function run(){
   await frame.locator('#fit').click();
   const atRight=await point('story-end',.98),beforeRootDrag=await skeleton();
   await start('story-open');await move(atRight);
-  assert.match(await preview.textContent(),/移到成片 · 插在/);
+  assert.match(await preview.textContent(),/移到顶层，插在/);
   const moving=await skeleton();
   assert.notDeepEqual(moving.hub,beforeRootDrag.hub);
   assert.deepEqual(moving.branches,beforeRootDrag.branches);
@@ -579,7 +579,7 @@ async function run(){
      'the nesting cue leaves room for pointer drift at any zoom');
     await sweep(b.x+b.width*.8,dipsTo);
     assert.equal(await peerFrame.locator('.story-nest-slot.is-active:visible').count(),0);
-    assert.match(await feedback.textContent(),/^移到成片/);
+    assert.match(await feedback.textContent(),/^移到顶层/);
     await sweep(b.x+b.width*.8);
     assert.match(await feedback.textContent(),/插在「过道」后/);
    }
@@ -616,7 +616,7 @@ async function run(){
     }
    }
    await sweep((b.x+b.width+c.x)/2);
-   assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」前');
+   assert.equal(await feedback.textContent(),'移到顶层，插在「'+longTitle+'」前');
    const cOnScreen=Math.min(c.x+c.width*.83,peerCanvas.x+peerCanvas.width-4);
    assert(cOnScreen>c.x&&cOnScreen<c.x+c.width);
    await sweep(cOnScreen);
@@ -641,7 +641,7 @@ async function run(){
     await peerPage.mouse.up();
     assert.equal(await peerFrame.evaluate(()=>board.nodes.find(n=>n.id==='scene-a').storyParent),'scene-c');
    }else{
-    assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」后');
+    assert.equal(await feedback.textContent(),'移到顶层，插在「'+longTitle+'」后');
     await peerPage.mouse.up();
     assert.deepEqual(await readSiblings(),['scene-b','scene-c','scene-a']);
    }
@@ -722,7 +722,7 @@ async function run(){
      await peerPage.mouse.move(source.x+source.width*.28,source.y+source.height*.35);
      await peerPage.mouse.down();
      await sweep(target.x+target.width*.2,target.y+target.height*.35);
-     assert.equal(await feedback.textContent(),'移到成片 · 插在「'+longTitle+'」前');
+     assert.equal(await feedback.textContent(),'移到顶层，插在「'+longTitle+'」前');
      const offer=await cue.boundingBox();
      assert(offer&&offer.y>=peerCanvas.y&&offer.y+offer.height<=bottom,
       'the nest target must be fully visible with the Part at the '+position);

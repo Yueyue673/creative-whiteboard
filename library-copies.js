@@ -130,7 +130,7 @@
    if(button.disabled||!preview.isConnected||$('pieceList')!==preview||!$('dialog').open)return;
    const history=referenceTrails.get(preview)||[],last=history.at(-1);if(last?.returnKind==='source'&&last.id===reference.id)return visitLibraryReference({asset,preview,button,status,targetId:reference.id,scope,trail:history.slice(0,-1),restore:last.snapshot,referenceVersion:version});
    const trail=[...history,{id:asset.id,title:asset.title,snapshot:captureReferencePreview(preview)}];
-   if(trail.some(entry=>entry.id===reference.id)){status.textContent='这条来源已在查看路径中，请先返回。';status.hidden=false;return}
+   if(trail.some(entry=>entry.id===reference.id)){status.textContent='已经看过这个来源了，可以逐层返回。';status.hidden=false;return}
    return visitLibraryReference({asset,preview,button,status,targetId:reference.id,scope,trail,referenceVersion:version});
   };
  }
@@ -156,11 +156,11 @@
     button.onclick=()=>{
      if(!owns()||!section.open||!button.isConnected||button.disabled)return;
      const trail=[...(referenceTrails.get(preview)||[]),{id:asset.id,title:asset.title,snapshot:captureReferencePreview(preview),returnKind:'source'}];
-     if(trail.some(previous=>previous.id===item.id)){message.textContent='这份资源已在查看路径中，请先返回。';message.hidden=false;return}
+     if(trail.some(previous=>previous.id===item.id)){message.textContent='已经看过这份资源了，可以逐层返回。';message.hidden=false;return}
      return visitLibraryReference({asset,preview,button,status:message,targetId:item.id,scope,trail,targetReferenceId:asset.id});
     };
    }
-   status.textContent=rows.length?'找到 '+rows.length+' 份；点击查看后可以返回。':'暂未找到有来源记录的另存内容。';more.hidden=limit>=rows.length;
+   status.textContent=rows.length?'找到 '+rows.length+' 份。打开一份查看，点“返回来源”就能回到这里。':'还没查到带有这份来源记录的副本。';more.hidden=limit>=rows.length;
   }
   function useCatalog(){
    if(!owns()||!section.open)return;if(!parentPresent()){rows=[];list.replaceChildren();more.hidden=true;status.textContent='这份资源已移出内容库，当前预览保留。';return}rows=related();draw();
@@ -191,7 +191,7 @@
    const status=document.createElement('p');status.setAttribute('role','status');status.textContent='按原件记录查找，副本改名后也能找到。';
    const list=document.createElement('div');list.className='library-copy-list';
    const retry=document.createElement('button');retry.type='button';retry.className='library-copy-retry';retry.textContent='重新查找';retry.hidden=true;
-   const scope=document.createElement('small');scope.textContent='当前白板按正在编辑的内容核对；其他窗口尚未保存的修改可能不会显示。';
+   const scope=document.createElement('small');scope.textContent='这张白板会按眼前的内容查找。其他窗口里还没保存的修改，可能查不到。';
    section.append(summary,status,list,retry,scope);body.append(section);
    let request=0,controller=null,navigating=false;
    const active=()=>epoch===sequence&&section.isConnected&&$('dialog').open&&body.contains(section)&&assetById(id)?.mime===bundleMime&&!assetById(id)?.archived;

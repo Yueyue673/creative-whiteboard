@@ -87,7 +87,7 @@ function updateStatus(){
   status.title='当前：'+text+'；另有 '+problems.length+' 张白板需处理，点击查看“'+problems[0].tab.name+'”';
  }else{
   if(status.querySelector('.other-board-issue')||status.textContent!==text)status.textContent=text;
-  status.title=s?.loadError||((s?.saveError||s?.blocked)?'修改尚未保存，请先处理提示':importing?'正在把素材放入原先选定的位置':s?.dirty||s?.saving?'修改正在本机保存':'内容已保存到本机');
+  status.title=s?.loadError||((s?.saveError||s?.blocked)?'修改尚未保存，请先处理提示':importing?'正在把素材放到刚才选的位置':s?.dirty||s?.saving?'正在保存修改':'白板会自动保存');
  }
  status.dataset.problem=String(localProblem||problems.length>0);
  if(pending&&!slow)savingTimer=setTimeout(updateStatus,1020-(Date.now()-savingSince));
@@ -226,7 +226,7 @@ function drawChoices(){
    const image=new Image();image.className='board-miniature';image.loading='lazy';image.alt='';image.src=b.thumbnail;btn.prepend(image);
   }
  }
- if(!list.children.length)list.textContent='没有找到，可以新建一张白板。';
+ if(!list.children.length)list.textContent=q?'没找到匹配的白板。换个名称或文件夹试试。':'还没有白板。点「新建并打开」就能开始。';
 }
 async function createBoard(name,side,folder="",show=true){const id=uid(),data={format:'creative-board',version:1,name:name||'未命名白板',folder,nodes:[],edges:[],view:{x:80,y:80,z:1}};await api('/api/boards/'+id,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(data)});boards.push({id,name:data.name,folder:data.folder,count:0});if(show)openBoard(id,side);return id}
 async function command(name){const t=current(),view=pane(t);if(!view||view.state().loading||view.state().boardId!==t.boardId)return toast('白板还在打开，请稍等');$('shellMore').open=false;try{await view.command(name)}catch(e){toast(e.message)}}
@@ -254,7 +254,7 @@ for(const list of document.querySelectorAll('.tabs')){tabResize.observe(list);li
   }else if(boards.length){const last=localStorage.getItem('creative-board-last');openBoard(boards.some(b=>b.id===last)?last:boards[0].id,'left')}
   else if(!creating)await createBoard('我的白板','left');
   else renderTabs();
-  if(creating){const url=new URL(location.href);url.searchParams.delete('create');window.history.replaceState(null,'',url);if(pickerEpoch===initialPickerEpoch&&!document.querySelector('dialog[open]'))await picker(model.side,{title:'新建白板',hint:'填写名称后新建；也可以选择已有白板。取消不会新增内容。',focusNew:true})}
+  if(creating){const url=new URL(location.href);url.searchParams.delete('create');window.history.replaceState(null,'',url);if(pickerEpoch===initialPickerEpoch&&!document.querySelector('dialog[open]'))await picker(model.side,{title:'新建白板',hint:'给新白板起个名字，或从列表里打开已有的白板。取消后不会新建白板。',focusNew:true})}
  }catch(error){layoutLoaded=true;toast(error.message);renderTabs()}
 })();
 
@@ -282,7 +282,7 @@ window.addEventListener('keydown',e=>{
  entry.onclick=()=>{
   if(!entry.isConnected||dialog?.open||document.hidden||window.whiteboardHosted?.paused)return;$('shellMore').open=false;
   const d=document.createElement('dialog');dialog=d;d.className='board-pairs';d.setAttribute('aria-label','白板组合');const opening=capture(),scope=window.whiteboardHosted||null;let busy=false,undo=null;
-  d.innerHTML='<h2>白板组合</h2><p>记住当前显示的白板与分栏，其他标签继续保留。组合只存在本浏览器，白板内容按原方式保存。</p><p class="board-pairs-current"></p><div class="board-pairs-list"></div><label>组合名称<input maxlength="40" aria-label="组合名称" autocomplete="off"></label><div class="board-pairs-actions"><button type="button" data-pair-save>记住当前组合</button><button type="button" data-pair-close>返回白板</button></div><p role="status" class="board-pairs-message"></p>';
+  d.innerHTML='<h2>白板组合</h2><p>下次打开组合，就能回到这几张白板和分栏布局。其他标签仍会保留。只有这个浏览器记得组合，白板内容照常保存。</p><p class="board-pairs-current"></p><div class="board-pairs-list"></div><label>组合名称<input maxlength="40" aria-label="组合名称" autocomplete="off"></label><div class="board-pairs-actions"><button type="button" data-pair-save>记住当前组合</button><button type="button" data-pair-close>返回白板</button></div><p role="status" class="board-pairs-message"></p>';
   const list=d.querySelector('.board-pairs-list'),input=d.querySelector('input'),save=d.querySelector('[data-pair-save]'),status=d.querySelector('[role=status]');
   d.querySelector('.board-pairs-current').textContent='当前：'+[opening.left,opening.right].filter(Boolean).map(name).join(' · ');
   const owns=()=>dialog===d&&d.isConnected&&d.open&&(window.whiteboardHosted||null)===scope&&!scope?.paused;
@@ -290,7 +290,7 @@ window.addEventListener('keydown',e=>{
   function paint(){
    const store=read();list.replaceChildren();save.disabled=busy||!!store.error||!ready(opening);input.disabled=busy;
    if(store.error){message(store.error);return}
-   if(!store.value.pairs.length){const empty=document.createElement('small');empty.textContent='常用的对照搭好后，可以记在这里。';list.append(empty)}
+   if(!store.value.pairs.length){const empty=document.createElement('small');empty.textContent='还没保存过白板组合。';list.append(empty)}
    for(const row of store.value.pairs){
     const line=document.createElement('div'),open=document.createElement('button'),remove=document.createElement('button'),title=document.createElement('span'),description=document.createElement('small');line.className='board-pair-row';open.type=remove.type='button';open.dataset.boardPairId=row.id;open.setAttribute('aria-label','打开组合：'+row.name);title.textContent=row.name;description.textContent=[row.left,row.right].filter(Boolean).map(name).join(' · ');open.append(title,description);open.disabled=remove.disabled=busy;remove.className='board-pair-remove';remove.textContent='×';remove.setAttribute('aria-label','移除组合：'+row.name);
     open.onclick=async()=>{
@@ -338,7 +338,7 @@ window.addEventListener('keydown',e=>{
   const ready=()=>{const state=view?.state();return state?.boardId===tab?.boardId&&!state.loading&&!state.loadError&&!state.blocked&&!state.saveError&&!state.deleted};
   if(!tab||!view||!ready()||shellScope.key!==writerScope.key||!same(shellScope,window.whiteboardHosted)||!same(writerScope,source.whiteboardHosted))return toast('先在当前白板处理打开或保存提示，再另起一版。');
   $('shellMore').open=false;const d=document.createElement('dialog');dialog=d;d.className='board-variant';d.setAttribute('aria-label','另起一版');let busy=false,committed=false,attempt=null,changedSaved=false;
-  d.innerHTML='<h2>另起一版</h2><p>把当前内容、连线与摆放另存到新白板，原标签保留，可随时回去。两版各自编辑，媒体仍共用原文件，已有跳转保留原目的地。</p><label>新版本名称<input aria-label="新版本名称" maxlength="120" autocomplete="off"></label><div class="board-variant-actions"><button type="button" data-variant-close>返回原稿</button><button type="button" data-variant-create>创建并打开新版本</button></div><p role="status"></p>';
+  d.innerHTML='<h2>另起一版</h2><p>把内容连同位置和连线复制到新白板。原稿留在原标签里，两版可以分开改。媒体文件共用，原有链接仍跳到原处。</p><label>新版本名称<input aria-label="新版本名称" maxlength="120" autocomplete="off"></label><div class="board-variant-actions"><button type="button" data-variant-close>返回原稿</button><button type="button" data-variant-create>创建并打开新版本</button></div><p role="status"></p>';
   const input=d.querySelector('input'),create=d.querySelector('[data-variant-create]'),status=d.querySelector('[role=status]');input.value=(view.state().name+'（新方案）').slice(0,120);
   const owner=()=>model.tabs.includes(tab)&&current()===tab&&tab.side===side&&frames.get(tab.id)===frame&&frame.contentDocument===sourceDocument&&pane(tab)===view&&same(shellScope,window.whiteboardHosted)&&same(writerScope,source.whiteboardHosted)&&ready();
   const owns=()=>dialog===d&&d.isConnected&&d.open&&owner()&&!document.hidden;
@@ -355,16 +355,16 @@ window.addEventListener('keydown',e=>{
   const plan=selectionPlan(),planSignature=plan&&signature(plan);let range=null;
   if(plan){
    const label=document.createElement('label'),preview=document.createElement('section'),summary=document.createElement('p'),list=document.createElement('ul');label.textContent='取用范围';range=document.createElement('select');range.setAttribute('aria-label','取用范围');range.innerHTML='<option value="board">当前整张白板</option><option value="selection">只取当前选中内容</option>';label.append(range);preview.className='board-variant-selection';preview.hidden=true;preview.setAttribute('aria-label','选中内容范围');
-   summary.textContent='本次共 '+plan.bundle.nodes.length+' 块、其中 '+plan.bundle.edges.length+' 条连线。连向其他内容的线不会复制；已有跳转保留原目的地。';
+   summary.textContent='将复制 '+plan.bundle.nodes.length+' 块内容和它们之间的 '+plan.bundle.edges.length+' 条连线。连到选区外的线留在原稿，已有链接仍跳到原处。';
    for(const n of plan.bundle.nodes.slice(0,10)){const row=document.createElement('li'),title=document.createElement('b'),detail=document.createElement('small');title.textContent=n.title||'未命名内容';const text=String(n.body||n.userText||n.annotation||(n.type==='table'?(n.columns||[]).join(' · '):'')||'');detail.textContent=(n.type==='frame'?'分组':n.type==='table'?'表格':n.type==='image'?'图片':n.mediaId?'音视频':n.assetId?'文件':'便签')+(text?' · '+text.slice(0,100)+(text.length>100?'…':''):'');row.append(title,detail);list.append(row)}
-   if(plan.bundle.nodes.length>10){const more=document.createElement('li');more.textContent='还有 '+(plan.bundle.nodes.length-10)+' 块，按当前选中范围一并保留。';list.append(more)}preview.append(summary,list);input.parentElement.before(label,preview);range.onchange=()=>{preview.hidden=range.value!=='selection'};
-  }else if(view.snapshot()?.selected?.length){const explain=document.createElement('p');explain.textContent='当前选择暂不能完整取用。可以整张白板另起一版，或返回原稿只选需要的具体内容。';input.parentElement.before(explain)}
+   if(plan.bundle.nodes.length>10){const more=document.createElement('li');more.textContent='还有 '+(plan.bundle.nodes.length-10)+' 块也会一起复制。';list.append(more)}preview.append(summary,list);input.parentElement.before(label,preview);range.onchange=()=>{preview.hidden=range.value!=='selection'};
+  }else if(view.snapshot()?.selected?.length){const explain=document.createElement('p');explain.textContent='这次选中的内容无法完整复制。可以复制整张白板，或回到原稿重新选几块。';input.parentElement.before(explain)}
   function complete(){
    committed=true;const {id,value,revision}=attempt,copy={id,name:value.name,folder:value.folder||'',count:value.nodes.length};
    if(!same(shellScope,window.whiteboardHosted)||!same(writerScope,source.whiteboardHosted))return;
    if(!boards.some(row=>row.id===id))boards.push(copy);window.whiteboardBoardLifecycle?.created([id]);
    if(owns()&&view.state().revision===revision){d.close();openBoard(id,side);toast('新版本已保存，原稿标签保留。')}
-   else if(owns())message('新版本已保存。期间原稿有了新修改，仍留在原稿，可从白板列表打开新版本。');
+   else if(owns())message('新版本已保存。刚才你又改了原稿，当前仍是原稿。新版本可以从白板列表打开。');
    else if(!document.hidden)toast('新版本已保存，可在白板列表中打开。');
   }
   create.onclick=async()=>{

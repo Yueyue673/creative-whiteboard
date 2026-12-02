@@ -94,7 +94,7 @@
  canvas.append(dropStatus);
  const outletHint=document.createElement('div');
  outletHint.className='story-outlet-hint';outletHint.hidden=true;
- outletHint.textContent='松开新建卡片';
+ outletHint.textContent='松手，在这里新建卡片';
  canvas.append(outletHint);
 
  const enabled=()=>board&&!loading&&!blocked&&!window.whiteboardHosted?.paused&&window.whiteboardHosted?.role!=='viewer';
@@ -388,7 +388,7 @@
     if(depth>1){
      if(!rail){
       rail=document.createElement('span');rail.className='story-layer-rail';
-      rail.title='拖动这一段和它下面的内容';el.append(rail);
+      rail.title='拖动这段，连同它的子段和段内卡片一起移动';el.append(rail);
      }
     }else rail?.remove();
     let excerpt=el.querySelector('.part-excerpt');
@@ -398,11 +398,11 @@
     }else excerpt?.remove();
     const socket=el.querySelector(':scope > .port.bottom');
     el.style.setProperty('--story-outlet-drop',stemLength(node)+'px');
-    if(socket)socket.title='拖到空处添加卡，或拖到已有卡连线';
+    if(socket)socket.title='拖到空白处新建卡片，拖到已有卡片上连线';
     if(enabled()&&!el.querySelector('.story-stem-grip')){
      const grip=document.createElement('button');
      grip.type='button';grip.className='story-stem-grip inline-ui';
-     grip.title='上下拖动调节接头长度';
+     grip.title='上下拖动，调整出线长度';
      grip.setAttribute('aria-label',grip.title);
      grip.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M5 6l3-3 3 3M5 10l3 3 3-3"/></svg>';
      grip.onkeydown=event=>{
@@ -934,7 +934,7 @@
   const reorder=parent?.id===g.base.parents.get(g.node.id);
   const inserting=g.drop?.intent==='order';
   showInsertionGuide(inserting?landing:null,Boolean(parent)&&preview.childAxes.get(parent.id)==='y');
-  const message=g.drop?.intent==='free'?'独立时间线':part?(inserting?(parent?'':'移到成片 · ')+g.drop.placement:
+  const message=g.drop?.intent==='free'?'独立时间线':part?(inserting?(parent?'':'移到顶层，')+g.drop.placement:
    '放入 '+parent.title):parent?(reorder?'在 '+parent.title+' 内调整顺序':'收进 '+parent.title):folder?'移动文件夹':'自由摆放';
   marker.dataset.intent=inserting?'order':'inside';
   setDrop(message,g.drop?.intent==='free'?null:parent||part?landing:null,inserting?null:parent?.id,placementChanged);
@@ -1263,7 +1263,7 @@
   const members=board.nodes.filter(n=>selected.has(n.id));
   if(members.some(n=>n.type==='frame'&&!isPart(n))){
    if(!members.some(isPart))return false;
-   toast('请选中段落和要收纳的卡片');return true;
+   toast('请选择要放在一起的 Part 或卡片');return true;
   }
   const roots=members.filter(n=>{
    for(let id=tree.parents.get(n.id);id;id=tree.parents.get(id))if(selected.has(id))return false;
@@ -1276,7 +1276,7 @@
   const depth=parent?tree.numbers.get(parent).split('.').length:0;
   if(parts.some(n=>[...descendants(tree,n.id)].some(id=>tree.numbers.has(id)&&
      depth+2+tree.numbers.get(id).split('.').length-tree.numbers.get(n.id).split('.').length>maximumDepth))){
-   toast('无法再增加一层段落');return true;
+   toast('再套一层就会超过 Part 的嵌套上限');return true;
   }
   askName('将所选内容组成 Part','',name=>{
    if(board!==owner||!enabled()||!members.every(n=>board.nodes.includes(n)))return;
@@ -1426,7 +1426,7 @@
   askName(original?'在「'+original.anchor.title+'」'+locationName+'新建 Part':'新建'+label,'',name=>{
    if(!enabled()||board!==owner||!name.trim())return;
    const destination=placement&&partPlacement(placement.id,placement.location);
-   if(placement&&!destination){toast('该 Part 的位置已变更，请重新选择');return}
+   if(placement&&!destination){toast('这个 Part 已经移位，请重新选择插入位置');return}
    cancelCanvasGesture();
    undoPoint();
    const point=trackStart||center(),node={id:uid(),type:'frame',storyRole:kind,title:name.trim(),body:'',tags:[],x:point.x-80,y:point.y-44,w:160,h:88};
@@ -1507,7 +1507,7 @@
   const row=partRow(id);
   if(!row)return [];
   const owner=board,run=action=>()=>{if(board===owner)action()};
-  const moves=[['编辑段落',run(()=>editPart(id))],['调节接头长度',run(()=>editStemLength(id))]];
+  const moves=[['编辑段落',run(()=>editPart(id))],['调整出线长度',run(()=>editStemLength(id))]];
   if(row.index>0)moves.push(['前移一位',run(()=>movePartBy(id,-1))]);
   if(row.index<row.peers.length-1)moves.push(['后移一位',run(()=>movePartBy(id,1))]);
   if(row.parentId)moves.push(['移到上一级',run(()=>promotePart(id))]);
@@ -1535,7 +1535,7 @@
  function editStemLength(id){
   const owner=board,node=board.nodes.find(part=>part.id===id);
   if(!enabled()||!isPart(node))return;
-  showDialog('<h2>调节接头长度</h2><label for="storyStemSize">长度（像素）</label><input id="storyStemSize" type="number" min="8" max="180" step="1">',[
+  showDialog('<h2>调整出线长度</h2><label for="storyStemSize">长度（像素）</label><input id="storyStemSize" type="number" min="8" max="180" step="1">',[
    ['取消',()=>$('dialog').close()],['应用',()=>{
     const input=$('storyStemSize');
     if(board!==owner||!board.nodes.includes(node)||!enabled()||!input.reportValidity()||!input.value)return;
@@ -1711,7 +1711,7 @@
   return art.toDataURL('image/png');
  }
  function sample(){
-  if(!enabled()||board.nodes.length){toast('请在空白板放入样例');return}
+  if(!enabled()||board.nodes.length){toast('请打开一张空白板，再放入样例');return}
   cancelCanvasGesture();
   undoPoint();
   board.storyOrigin={x:0,y:0};

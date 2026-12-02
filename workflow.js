@@ -146,7 +146,7 @@ async function wfBatchTags(){
    if(ids.some(id=>!assetById(id)||assetById(id).archived)){message('原选中的内容已有移除，未添加标签。请关闭后重新选择，当前输入仍保留。');return}
    const next=clone(assetIndex);next.assets.filter(a=>ids.includes(a.id)).forEach(a=>a.tags=[...new Set([...(a.tags||[]),...tags])]);
    const saved=await saveAssets(next);if(!owns())return;
-   if(saved)dialog.close();else message('未能保存，标签输入已保留，可以重试。');
+   if(saved)dialog.close();else message('标签保存失败。刚输入的标签还在，可以再试一次。');
   }catch(error){if(owns())message('暂未能保存：'+error.message+'。标签输入已保留。')}
   finally{busy=false;if(owns()){add.disabled=false;input.readOnly=false}}
  })]]);
@@ -219,7 +219,7 @@ function wfCompareOrigin(n,a,original,direction){
   change.imagePreview={before:{...target,canvasObject:change.before},after:{...target,canvasObject:change.after},beforeLabel:direction==='pull'?'白板副本（当前）':'库中原件（当前）',afterLabel:'本项应用后'};
  }
  return change;
- });const baseline=JSON.stringify(direction==='pull'?n:a),libraryVersion=JSON.stringify(a);wfReview(direction==='pull'?'把库中更新用于这块内容':'更新库中原件',direction==='pull'?'只修改当前这块内容，保持它的位置、大小和连线。':'只更新库中的对应内容。其他白板的副本不会跟着改变。',changes,async(picked,report)=>{
+ });const baseline=JSON.stringify(direction==='pull'?n:a),libraryVersion=JSON.stringify(a);wfReview(direction==='pull'?'把库中更新用于这块内容':'更新库中原件',direction==='pull'?'只更新这张卡的内容。卡片的位置、大小和连线都保留。':'这次修改会写入库中原件。其他白板上的副本仍是原来的版本。',changes,async(picked,report)=>{
   const reason=stopped();if(reason){report(reason);return false}
   if(JSON.stringify(assetById(a.id))!==libraryVersion||JSON.stringify(direction==='pull'?board.nodes.find(node=>node.id===nodeId):assetById(a.id))!==baseline){report('内容或库中原件已有变化，修改尚未应用。请重新比较。');return false}
   if(direction==='pull'){

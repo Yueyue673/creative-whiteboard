@@ -122,7 +122,7 @@
   track(document);for(const frame of frames.values())track(frame.contentDocument);
   const pending=()=>untouched&&epoch===referenceVisitEpoch&&original()&&!document.hidden&&!document.querySelector('dialog[open]');
   try{
-   if(!await pane(from).flush())throw Error('当前记录尚未保存，请先处理提示');
+   if(!await pane(from).flush())throw Error('还没保存这次修改。先查看白板上的保存提示，再打开关联内容。');
    if(!pending()||current()?.id!==from.id)return false;
    to=model.tabs.find(t=>t.boardId===target.board);
    if(to)activate(to.id);else{boards=await api('/api/boards');if(!pending()||current()?.id!==from.id)return false;openBoard(target.board,from.side);to=model.tabs.find(t=>t.boardId===target.board)}
@@ -131,7 +131,7 @@
    const started=Date.now();let view;
    while(active()){
     track(frames.get(to.id)?.contentDocument);view=pane(to);const state=view?.state();
-    if(state?.loadError||state?.blocked||state?.saveError)throw Error('关联白板尚未准备好，请先处理提示');
+    if(state?.loadError||state?.blocked||state?.saveError)throw Error('关联白板还没准备好，请查看它的加载或保存提示。');
     if(state?.boardId===to.boardId&&!state.loading&&frames.get(to.id)?.contentWindow.whiteboardNoteEditor?.visitReference)break;
     if(Date.now()-started>15000)throw Error('关联白板暂时未能打开');await new Promise(resolve=>setTimeout(resolve,40));
    }
@@ -145,7 +145,7 @@
     try{
      const activeReturn=()=>unchanged&&validReturn()&&!document.hidden&&model.tabs.includes(to)&&frames.get(to.id)?.contentDocument===destination&&current()?.id===to.id&&!document.querySelector('dialog[open]');
      if(!activeReturn())return 'cancelled';const saved=await pane(to).flush();
-     if(!activeReturn())return 'cancelled';if(!saved)throw Error('当前白板尚未保存，请先处理提示');
+     if(!activeReturn())return 'cancelled';if(!saved)throw Error('这张白板还没保存。先查看保存提示，再返回。');
      if(!original())return false;activate(from.id);pane(from)?.focus();return true;
     }finally{for(const doc of documents)for(const type of events)doc.removeEventListener(type,cancel,true);window.removeEventListener('resize',cancel);document.removeEventListener('visibilitychange',cancel)}
    };
