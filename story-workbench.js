@@ -51,7 +51,7 @@
   const saved=board.storyOrigin,first=board.nodes.find(isPart);
   return saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)?saved:first?{x:first.x,y:first.y}:center();
  }
- const currentLayout=()=>layout(board.nodes,origin(),titleWidth);
+ const currentLayout=()=>layout(board.nodes,origin(),titleWidth,board.edges);
  function reflow(){
   const result=currentLayout();
   for(const [id,box] of result.boxes)Object.assign(result.byId.get(id),box);
@@ -430,7 +430,8 @@
    while(id&&!owners.has(id)){owners.add(id);id=paintedTree?.parents.get(id)}
   }
   const channels=[...owners].flatMap(id=>routingChannels.get(id)||[]);
-  return connectorWire(sides,boxes,a.id,b.id,label,channels);
+  const prior=pass?.storyObstacles?(pass.manualSegments??=[]):null;
+  return connectorWire(sides,boxes,a.id,b.id,label,channels,prior);
  }
  function paintProjection(boxes,dragging,movingOnly=false){
   for(const el of host.children){
@@ -777,7 +778,7 @@
   g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
   const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index||previous?.track?.id!==g.drop?.track?.id;
   if(placementChanged){
-   setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth):g.base);
+   setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth,board.edges):g.base);
   }
   // Pointer motion within one slot only moves the dragged group. A new slot
   // is what changes the other Parts and the insertion frame.
@@ -925,7 +926,7 @@
    }
   }
   g.edits=edits;
-  const tree=g.preview=layout(board.nodes.map(n=>edits.get(n.id)||n),g.nextOrigin,titleWidth);
+  const tree=g.preview=layout(board.nodes.map(n=>edits.get(n.id)||n),g.nextOrigin,titleWidth,board.edges);
   projection=new Map(tree.boxes);
   for(const node of edits.values())if(!projection.has(node.id))projection.set(node.id,xywh(node));
   paintProjection(projection,g.ids);storyCardAppearance(tree);showOwnership(tree,projection);drawEdges();
@@ -967,7 +968,7 @@
    const length=stemLength({storyStemLength:g.originalLength+(event.clientY-g.startY)/view().z});
    if(length===g.length)return;
    g.length=length;
-   const preview=layout(board.nodes.map(node=>node===g.node?{...node,storyStemLength:length}:node),origin(),titleWidth);
+   const preview=layout(board.nodes.map(node=>node===g.node?{...node,storyStemLength:length}:node),origin(),titleWidth,board.edges);
    projection=preview.boxes;
    paintProjection(projection);
    storyCardAppearance(preview);

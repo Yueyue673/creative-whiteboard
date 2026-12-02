@@ -44,9 +44,24 @@
   return {byId,parents,children,roots,folders,tracks};
  }
 
- function layout(nodes,origin,titleWidth){
+ function layout(nodes,origin,titleWidth,edges=[]){
   const tree=ownership(nodes),boxes=new Map(),numbers=new Map(),columnsByOwner=new Map(),extentByPart=new Map();
   const childAxes=new Map(),headerByPart=new Map();
+  // A referenced card keeps its owner and position. Reserve its width once
+  // even if the two nodes have several named links or link in both directions.
+  const references=new Map();
+  for(const edge of edges){
+   if(edge.storyBranch)continue;
+   const a=tree.byId.get(edge.from),b=tree.byId.get(edge.to);
+   if(!a||!b)continue;
+   const owner=role(a)==='part'?a:b,card=owner===a?b:a;
+   if(role(owner)!=='part'||card.type==='frame')continue;
+   let ancestor=tree.parents.get(card.id);
+   while(ancestor&&ancestor!==owner.id)ancestor=tree.parents.get(ancestor);
+   if(ancestor)continue;
+   if(!references.has(owner.id))references.set(owner.id,new Map());
+   references.get(owner.id).set(card.id,card.w);
+  }
   const maxWidth=items=>items.reduce((w,item)=>Math.max(w,item.w),0);
 
   function part(node,nested=false){
@@ -65,7 +80,10 @@
    columnsByOwner.set(node.id,columns);
 
    const childWidth=spread?parts.reduce((sum,child)=>sum+child.w,gap*(parts.length-1)):maxWidth(parts);
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?94:116,Math.max(bank,childWidth)+2*inset);
+   const widthsOfRefs=references.get(node.id);
+   let span=Math.max(bank,childWidth);
+   for(const width of widthsOfRefs?.values()||[])span+=(span?gap:0)+width;
+   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?94:116,span+2*inset);
    return {node,parts,columns,widths,bank,w,header,spread,childWidth};
   }
 

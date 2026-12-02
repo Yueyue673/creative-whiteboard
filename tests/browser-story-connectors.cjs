@@ -84,14 +84,37 @@ async function exercise(browser,base,sample){
   const get=(board,id)=>board.nodes.find(n=>n.id===id);
   await node('portrait').locator('.edit-scroll img').first().evaluate(img=>img.decode());
   assert(await frame.evaluate(()=>persist()));
+  const routes=await frame.evaluate(()=>{
+    const sides={p:{x:0,y:0},q:{x:160,y:40},from:'right',to:'left'};
+    const strokes=(boxes,prior)=>connectorWire(sides,boxes,'a','b','',[],prior).path;
+    const block={id:'middle',x:68,y:12,w:26,h:16,inkHeight:16};
+    return {
+     clear:strokes([],[]),
+     blocked:strokes([block],[]),
+     occupied:strokes([],[[{x:80,y:12},{x:80,y:28}]])
+    };
+  });
+  assert.equal(routes.clear,'M 0 0 L 160 40','a clear diagonal has no bends');
+  assert.notEqual(routes.blocked,routes.clear,'an intervening card requires a detour');
+  assert.notEqual(routes.occupied,routes.clear,'take the short detour around an existing crossing');
   const baseline=await state();
   assert.deepEqual(baseline.edges,sample.edges,'opening an old board must not materialise extra authored edges');
   const stored=await(await fetch(base+'/api/boards/connections')).json();
   assert.deepEqual(stored.edges,sample.edges);
 
   const entering=await link('reference','top','opening','bottom');
+  const reserved=await state(),oldPart=get(baseline,'opening'),material=get(baseline,'reference');
+  assert(get(reserved,'opening').w>=oldPart.w+material.w,'a direct reference reserves the width of its card');
+  assert.deepEqual(get(reserved,'reference'),material,'the linked material remains exactly where it was');
+  assert(get(reserved,'middle').x>get(baseline,'middle').x,'the next Part yields');
+  await page.keyboard.press('Control+z');
+  assert.equal(get(await state(),'opening').w,oldPart.w);
+  await page.keyboard.press('Control+Shift+z');
+  assert.equal(get(await state(),'opening').w,get(reserved,'opening').w);
+  console.log('Referenced card width '+material.w+', Part '+oldPart.w+' -> '+get(reserved,'opening').w+'; undo/redo restored each span.');
   await rename(normal(entering),'先听见风');
   const leaving=await link('opening','bottom','reference','right');
+  assert.equal(get(await state(),'opening').w,get(reserved,'opening').w,'a second relation to that card takes no additional width');
   await rename(normal(leaving),'回到街声');
   assert.equal(get(await state(),'reference').storyParent??null,null);
 
