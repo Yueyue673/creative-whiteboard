@@ -24,7 +24,13 @@
  }
  document.querySelector('main').append(panel);
  const pick=$('storyScriptPick'),title=$('storyScriptTitle'),body=$('storyScriptBody'),create=$('storyScriptNew'),indent=$('storyScriptIndent');
- const editor=panel.querySelector('.story-script-editor'),rename=$('storyScriptRename'),nameRow=$('storyScriptNameRow');
+ const picker=panel.querySelector('.story-script-picker'),editor=panel.querySelector('.story-script-editor');
+ const rename=$('storyScriptRename'),nameRow=$('storyScriptNameRow'),createLabel=document.createElement('span');
+ createLabel.textContent='新建剧本';
+ createLabel.hidden=true;
+ create.append(createLabel);
+ create.setAttribute('aria-label',createLabel.textContent);
+ create.title=createLabel.textContent;
  function showName(open){
   nameRow.hidden=!open;
   rename.setAttribute('aria-expanded',String(open));
@@ -82,8 +88,9 @@
   if(owner!==boardId)writingPositions.clear();
   owner=boardId;
   const items=drafts();
+  picker.hidden=!items.length;
+  createLabel.hidden=!!items.length;
   pick.replaceChildren(...items.map(item=>new Option(titleOf(item),item.id)));
-  if(!items.length)pick.add(new Option('还没有剧本',''));
   pick.value=items.some(item=>item.id===board.storyActiveDraft)?board.storyActiveDraft:items[0]?.id||'';
   showDraft();
  }
@@ -147,28 +154,45 @@
   item.text=body.value;
   change();
  };
+ function lineStart(index){
+  return index===0?0:body.value.lastIndexOf('\n',index-1)+1;
+ }
  function indentLine(){
   if(!writable()||!draft())return;
   body.focus();
-  const start=body.selectionStart,line=body.value.lastIndexOf('\n',start-1)+1;
+  const {selectionStart:start,selectionEnd:end,selectionDirection:direction}=body;
+  const line=lineStart(start),length=body.value.length;
   body.setSelectionRange(line,line);
   document.execCommand('insertText',false,'    ');
-  body.setSelectionRange(start+4,start+4);
+  const added=body.value.length-length;
+  body.setSelectionRange(start+added,end+added,direction);
  }
  indent.onclick=indentLine;
  body.onkeydown=event=>{
   if(event.isComposing||!writable())return;
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='m'){event.preventDefault();indentLine();return}
   if(event.key!=='Enter'||event.ctrlKey||event.metaKey)return;
-  const before=body.value.slice(0,body.selectionStart),prefix=before.slice(before.lastIndexOf('\n')+1).match(/^ +/)?.[0];
+  const start=body.selectionStart,line=lineStart(start);
+  const prefix=body.value.slice(line,start).match(/^ +/)?.[0];
   if(!prefix)return;
   event.preventDefault();
+  if(body.selectionEnd===start&&start===line+prefix.length&&
+     (start===body.value.length||body.value[start]==='\n')){
+   body.setSelectionRange(line,start);
+   document.execCommand('delete',false);
+   return;
+  }
   document.execCommand('insertText',false,'\n'+prefix);
  };
  window.addEventListener('creative-board-loading',()=>{
-  if(loading){title.readOnly=body.readOnly=true;create.disabled=indent.disabled=rename.disabled=true;return}
-  if(boardId!==owner){panel.hidden=!preference();sync()}
-  else updateAvailability();
+  if(loading){
+   rememberWritingPosition();
+   title.readOnly=body.readOnly=true;
+   create.disabled=indent.disabled=rename.disabled=true;
+   return;
+  }
+  if(boardId!==owner)panel.hidden=!preference();
+  sync();
  });
  new MutationObserver(updateAvailability).observe($('status'),{childList:true,subtree:true,characterData:true});
  whiteboardStory.openDraft=id=>{

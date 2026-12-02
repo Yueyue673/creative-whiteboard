@@ -420,7 +420,8 @@
     if(enabled()&&!el.querySelector('.part-edit')){
      const edit=document.createElement('button');edit.type='button';edit.className='part-edit inline-ui';
      edit.setAttribute('aria-label','编辑段落');edit.title='编辑段落';edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 10-10 4 4L9 19l-5 1zM13 7l4 4"/></svg>';
-     edit.onclick=event=>{event.stopPropagation();editPart(node.id)};el.append(edit);
+     edit.onclick=event=>{event.stopPropagation();editPart(node.id)};
+     el.insertBefore(edit,el.querySelector(':scope > .story-stem-grip'));
     }
    }
   }
@@ -498,6 +499,12 @@
  };
  document.addEventListener('input',event=>{if(event.target.closest('.story-auto,.node[data-story-role]'))scheduleFit()});
  document.addEventListener('load',event=>{if(event.target.matches?.('.story-auto img'))scheduleFit()},true);
+ window.addEventListener('creative-board-loading',()=>{
+  if(loading||!paintedTree||!anyStory())return;
+  storyCardAppearance(paintedTree);
+  drawTimelines(paintedTree,paintedBoxes);
+  scheduleFit();
+ });
  document.fonts?.ready.then(scheduleFit);
  new ResizeObserver(()=>{if(anyStory())scheduleFit()}).observe(canvas);
 
@@ -1052,6 +1059,11 @@
   const dx=point.x-g.start.x,dy=point.y-g.start.y;
   if(!g.changed&&Math.hypot(dx,dy)*view().z<5)return;
   g.changed=true;g.nextOrigin=g.origin;
+  if(dx===0&&dy===0){
+   g.preview=g.base;g.edits=null;projection=null;
+   render();
+   return;
+  }
   const edits=new Map(g.roots.map(n=>[n.id,{...n,x:n.x+dx,y:n.y+dy}]));
   for(const copy of edits.values()){
    if(copy.storyParent){delete copy.storyParent;delete copy.storyOrder;delete copy.storyHiddenOutlet}
@@ -1072,7 +1084,7 @@
  }
  function finishGroup(g,cancel){
   gesture=null;projection=null;document.body.classList.remove('canvas-gesture');
-  if(!cancel&&g.changed&&enabled()){
+  if(!cancel&&g.edits&&enabled()){
    undoPoint();board.storyOrigin=g.nextOrigin;
    for(const node of g.roots){
     const next=g.edits.get(node.id);

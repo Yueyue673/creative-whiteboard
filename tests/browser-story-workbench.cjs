@@ -452,7 +452,11 @@ async function run(){
   const inserted=(await state()).nodes.find(n=>n.storyParent===folder.id);
   assert(inserted.images?.length||inserted.image);
   await menu('打开剧本');
-  await frame.getByRole('button',{name:'新建',exact:true}).click();
+  const newScript=frame.getByRole('button',{name:'新建剧本',exact:true});
+  assert(await newScript.locator('span').isVisible());
+  assert(await frame.locator('#storyScriptPick').isHidden());
+  await newScript.click();
+  assert(await newScript.locator('span').isHidden());
   assert(await frame.locator('#storyScriptBody').evaluate(el=>el===document.activeElement&&!el.value&&!el.placeholder));
   await frame.locator('#storyScriptRename').click();
   await frame.getByRole('textbox',{name:'剧本名称'}).fill('窗边');

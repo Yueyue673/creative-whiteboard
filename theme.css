@@ -535,6 +535,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] .story-part-tab{
  display:block;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
  border-radius:3px;padding-inline:13px;line-height:30px;
+ font-size:max(1em,min(26px,calc(9px * var(--canvas-control-scale,1))));
  background:var(--folio-stock);color:var(--archive-ink)
 }
 :root[data-appearance="archive-paper"] .node[data-story-role="part"]:not(.story-root):not(.active):not(.story-ancestor):not(.story-inspected-owner) .story-part-tab{
@@ -687,6 +688,7 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] #assetPane #wfPickedBar button{
  min-height:34px;padding:4px 7px;border-radius:4px;white-space:nowrap
 }
+:root[data-appearance="archive-paper"] #assetPane #wfPickedBar #assetPlace{min-height:44px}
 :root[data-appearance="archive-paper"] #assetPane #wfPickedBar button[hidden]{display:none!important}
 :root[data-appearance="archive-paper"] #archiveLibraryFilter[aria-expanded="true"]{
  background:var(--archive-index);border-color:var(--archive-edge)
