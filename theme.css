@@ -540,6 +540,22 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 :root[data-appearance="archive-paper"] .node[data-story-role="part"]:not(.story-root):not(.active):not(.story-ancestor):not(.story-inspected-owner) .story-part-tab{
  background:#dbe3dc;color:#33493f;box-shadow:inset 3px 0 #829a8a;font-weight:600
 }
+/* The lower edge of a nested clip is also its draggable rail. */
+:root[data-appearance="archive-paper"] #nodes>.node[data-story-role="part"]:not(.story-root,.story-has-children):not(:has(.part-excerpt))>.inner::before{
+ content:none
+}
+:root[data-appearance="archive-paper"] .story-layer-rail{
+ left:0;right:0;color:var(--folio-line,#9e9e89)
+}
+:root[data-appearance="archive-paper"] .story-layer-rail::after{
+ position:absolute;inset:auto 0 0;border-color:currentColor;opacity:1
+}
+:root[data-appearance="archive-paper"] .story-layer-rail::before{
+ position:absolute;left:5px;bottom:3px;width:10px;height:2px;border:0;opacity:0;
+ background:radial-gradient(circle at 1px 1px,currentColor 1px,transparent 1.1px) 0 0/4px 2px
+}
+:root[data-appearance="archive-paper"] .story-layer-rail:hover{color:var(--archive-guide)}
+:root[data-appearance="archive-paper"] .story-layer-rail:hover::before{opacity:1}
 :root[data-appearance="archive-paper"] .story-timeline{color:#65796d}
 :root[data-appearance="archive-paper"] .story-timeline-grip{background:#eeeee5}
 :root[data-appearance="archive-paper"] .story-has-children .story-part-tab::before{
