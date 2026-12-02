@@ -347,7 +347,7 @@ window.addEventListener('keydown',e=>{
   function selectionPlan(){
    const snapshot=view.snapshot(),ids=snapshot?.selected;
    if(snapshot?.boardId!==tab.boardId||!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string'||snapshot.board.nodes.filter(n=>n.id===id).length!==1)||typeof source.selectionBundle!=='function')return null;
-   const frames=snapshot.board.nodes.filter(n=>ids.includes(n.id)&&n.type==='frame');if(frames.some(f=>snapshot.board.nodes.some(n=>n.type==='frame'&&n.id!==f.id&&n.x>=f.x&&n.x<f.x+f.w&&n.y>=f.y&&n.y<f.y+f.h)))return null;
+   const frames=snapshot.board.nodes.filter(n=>ids.includes(n.id)&&n.type==='frame');if(frames.some(f=>!source.whiteboardStoryLayout?.role(f)&&snapshot.board.nodes.some(n=>n.type==='frame'&&n.id!==f.id&&n.x>=f.x&&n.x<f.x+f.w&&n.y>=f.y&&n.y<f.y+f.h)))return null;
    const bundle=source.selectionBundle(),nodeIds=new Set(bundle.nodes.map(n=>n.id));
    if(!bundle.nodes.length||nodeIds.size!==bundle.nodes.length||bundle.nodes.some(n=>typeof n.id!=='string')||bundle.edges.some(e=>!nodeIds.has(e.from)||!nodeIds.has(e.to)))return null;
    return {selected:ids.slice().sort(),bundle};

@@ -479,7 +479,6 @@ const syncEmptyStart=()=>{canvas.classList.toggle('empty-start',!$('empty').hidd
 const startObserver=new MutationObserver(syncEmptyStart);startObserver.observe($('empty'),{attributes:true,attributeFilter:['hidden']});for(const id of ['undo','redo'])startObserver.observe($(id),{attributes:true,attributeFilter:['disabled']});syncEmptyStart();
 $('hint').textContent='右键拖动 · 双击编辑 · 拖圆点连线';
 for(const [panel,treeId]of [['manager','folderTree'],['assetPane','assetTree']]){const controls=$(panel).querySelector('.explorer-location'),btn=document.createElement('button');btn.className='treeToggle';btn.textContent='目录';btn.title='展开或收起文件夹目录';btn.setAttribute('aria-expanded','false');btn.onclick=()=>{const open=$(panel).classList.toggle('tree-open');btn.setAttribute('aria-expanded',String(open))};controls.prepend(btn)}
-$('outline').querySelector('p').textContent='点一下，找到并编辑画布上的内容';
 window.addEventListener('keydown',e=>{if(window.whiteboardCellMovement?.active()||document.querySelector('dialog[open]')||e.target.closest('#textSizeTools')||document.getElementById('noteTools')?.matches(':popover-open'))return;if(e.key==='Escape'){const pop=canvas.querySelector('#inlineMeta[open],.table-options[open]');if(pop){e.preventDefault();e.stopImmediatePropagation();pop.open=false;(pop.id==='inlineMeta'?$('inlineDetails'):pop.querySelector('summary'))?.focus();return}}const mod=e.ctrlKey||e.metaKey;if(mod&&e.key==='\\'){e.preventDefault();e.stopImmediatePropagation();toggleSidebar();return}if(mod&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopImmediatePropagation();wfOpenSearch();return}if(isTyping(e))return;if(e.key==='Escape'&&editorId){e.preventDefault();e.stopImmediatePropagation();editorId=null;document.activeElement.blur();render();canvas.focus();return}if(e.target.closest('#workspaceSidebar,header,#fileContext'))return;if(!mod&&!e.altKey){if(e.key==='n'||e.key==='t'){e.preventDefault();e.stopImmediatePropagation();$(e.key==='n'?'add':'addTable').click()}else if(e.shiftKey&&e.code==='Digit1'){e.preventDefault();e.stopImmediatePropagation();$('fit').click()}}},{capture:true});
 // Escape also leaves a text field without clearing or rewriting its contents.
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&editorId&&!window.whiteboardCellMovement?.active()&&!document.querySelector('dialog[open]')&&!document.getElementById('noteTools')?.matches(':popover-open')&&e.target.closest('.node')){e.preventDefault();e.stopImmediatePropagation();editorId=null;document.activeElement.blur();render();canvas.focus()}},{capture:true});
@@ -517,9 +516,9 @@ const beforeMediaFit=fitContentLayouts;fitContentLayouts=function(){beforeMediaF
 const bundleMime='application/x-creative-bundle';
 function selectionBundle(){
  const ids=new Set(selected),frames=board.nodes.filter(node=>node.type==='frame');
- const selectedFrames=new Set(frames.filter(frame=>selected.has(frame.id)&&!Number.isNaN(frame.id)).map(frame=>frame.id));
- if(selectedFrames.size)for(const node of board.nodes){
-  if(!ids.has(node.id)&&selectedFrames.has(groupOf(node,frames)?.id))ids.add(node.id);
+ if(frames.some(f=>selected.has(f.id))){
+  for(const node of board.nodes)if(selected.has(groupOf(node,frames)?.id))ids.add(node.id);
+  expandStorySelection(board.nodes,ids);
  }
  return {nodes:clone(board.nodes.filter(node=>ids.has(node.id))),edges:clone(board.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)))};
 }
@@ -712,7 +711,20 @@ const renderLibraryWithNotes=renderAssets;renderAssets=function(){renderLibraryW
 function libraryMatches(){const q=$('assetSearch').value.trim().toLowerCase();return assetIndex.assets.filter(a=>!a.archived&&(q||a.folder===assetFolder)&&(!q||wfLibraryText(a).toLowerCase().includes(q)))}
 function folderContentIds(path,recursive=false){return assetIndex.assets.filter(a=>!a.archived&&(a.folder===path||(recursive&&(!path||a.folder.startsWith(path+'/'))))).map(a=>a.id)}
 function itemBundle(a){if(a.mime===bundleMime)return clone(a.bundle);return {nodes:[{id:uid(),type:'note',x:0,y:0,w:340,h:300,title:a.title,body:a.notes||'',userText:'',annotation:'',tags:a.tags||[],url:a.path,assetId:a.id,images:a.mime?.startsWith('image/')?[{assetId:a.id,name:a.title}]:[],mediaId:/^(audio|video)\//.test(a.mime||'')?a.id:undefined,color:'#ffffff'}],edges:[]}}
-function librarySubsetIds(a,chosen){const ids=new Set(chosen),nodes=a.bundle.nodes,valid=new Set(nodes.map(n=>n.id));for(const id of ids)if(!valid.has(id))ids.delete(id);for(const f of nodes.filter(n=>ids.has(n.id)&&n.type==='frame'))for(const n of nodes)if(n.x>=f.x&&n.y>=f.y&&n.x+n.w<=f.x+f.w&&n.y+n.h<=f.y+f.h)ids.add(n.id);return ids}
+function expandStorySelection(nodes,ids){
+ const model=window.whiteboardStoryLayout;
+ if(!model||!nodes.some(n=>ids.has(n.id)&&model.role(n)))return ids;
+ const tree=model.ownership(nodes);
+ for(const id of [...ids])if(model.role(tree.byId.get(id)))for(const child of model.descendants(tree,id))ids.add(child);
+ return ids;
+}
+function librarySubsetIds(a,chosen){
+ const nodes=a.bundle.nodes,valid=new Set(nodes.map(n=>n.id)),ids=new Set([...chosen].filter(id=>valid.has(id)));
+ for(const f of nodes.filter(n=>ids.has(n.id)&&n.type==='frame'&&!window.whiteboardStoryLayout?.role(n))){
+  for(const n of nodes)if(!n.storyParent&&!window.whiteboardStoryLayout?.role(n)&&n.x>=f.x&&n.y>=f.y&&n.x+n.w<=f.x+f.w&&n.y+n.h<=f.y+f.h)ids.add(n.id);
+ }
+ return expandStorySelection(nodes,ids);
+}
 function subsetBundle(a,chosen){const ids=librarySubsetIds(a,chosen);return {nodes:clone(a.bundle.nodes.filter(n=>ids.has(n.id))),edges:clone(a.bundle.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)))}}
 
 let librarySubsetRestore=null;
@@ -760,7 +772,9 @@ function saveLibrarySubset(a,chosen,returnTo){
 
 function commitLibraryBatch(items,p){if(!items.length)return toast('没有可添加的内容');if(blocked)return toast('请先处理当前白板的保存冲突');const built=[],edges=[],columns=Math.min(4,Math.ceil(Math.sqrt(items.length)));let x=0,y=0,rowH=0;
  for(let i=0;i<items.length;i++){const {asset:a,bundle}=items[i];if(!bundle.nodes?.length)continue;const minX=Math.min(...bundle.nodes.map(n=>n.x)),minY=Math.min(...bundle.nodes.map(n=>n.y)),w=Math.max(...bundle.nodes.map(n=>n.x+n.w))-minX,h=Math.max(...bundle.nodes.map(n=>n.y+n.h))-minY,ids=new Map(bundle.nodes.map(n=>[n.id,uid()]));
- for(const n of bundle.nodes)built.push({...clone(n),id:ids.get(n.id),x:n.x-minX+x,y:n.y-minY+y,libraryOrigin:{id:a.id,nodeId:n.id,name:a.title,source:clone(a.source||{})}});
+ const copies=bundle.nodes.map(n=>({...clone(n),id:ids.get(n.id),x:n.x-minX+x,y:n.y-minY+y,libraryOrigin:{id:a.id,nodeId:n.id,name:a.title,source:clone(a.source||{})}}));
+ window.whiteboardStory?.transferOwnership(copies,ids);
+ built.push(...copies);
  for(const e of bundle.edges||[])if(ids.has(e.from)&&ids.has(e.to))edges.push({...clone(e),id:uid(),from:ids.get(e.from),to:ids.get(e.to)});
  x+=w+60;rowH=Math.max(rowH,h);if((i+1)%columns===0){x=0;y+=rowH+70;rowH=0}}
  if(!built.length)return toast('所选组合为空');if(board.nodes.length+built.length>5000||board.edges.length+edges.length>10000)return toast('本次内容超出单张白板容量，请分到另一张白板');
@@ -884,7 +898,7 @@ const previewBeforePieces=previewAsset;previewAsset=function(id){const a=assetBy
    const reading=longDocument||ordinaryTable?'<details class="library-piece-reading'+(ordinaryTable?' library-piece-table':'')+'" data-library-piece-reading="'+esc(n.id)+'" '+(ordinaryTable?'data-library-piece-table="'+esc(n.id)+'" ':'')+(openReadings.has(n.id)?'open':'')+'><summary>'+esc((openReadings.has(n.id)?'收起':ordinaryTable?'查看':'阅读')+(ordinaryTable?'表格':'原文')+' · '+heading)+'</summary><article class="library-document-preview library-piece-document" tabindex="0" aria-label="'+esc(heading+(ordinaryTable?'表格内容':'原文'))+'"></article></details>':'';
    const hasImage=n.type==='note'&&pieceIdentities.get(n.id)===1&&(n.canvasObject?n.canvasObject.kind==='image':Array.isArray(n.images)&&n.images.length);
    const imageReading=hasImage?'<details class="library-piece-images" data-library-piece-image="'+esc(n.id)+'" '+(openImages.has(n.id)?'open':'')+'><summary>'+esc((openImages.has(n.id)?'收起图片':'查看图片')+' · 第'+piecePositions.get(n.id)+'块：'+(n.title||'未命名'))+'</summary><div class="library-piece-image-reader" role="group" aria-label="'+esc('第'+piecePositions.get(n.id)+'块图片预览')+'"></div></details>':'';
-   return '<label class="piece-row"><input type="checkbox" data-piece="'+esc(n.id)+'" '+(picked.has(n.id)?'checked':'')+'><div><b>'+esc(n.title||'未命名')+'</b><p>'+esc((n.body||n.userText||'').slice(0,260))+'</p><small>'+esc(n.type==='frame'?'分组及其内容':longDocument?'长文':n.type==='table'?'可编辑表格':n.images?.length?'含图片':'内容')+'</small></div></label>'+reading+imageReading+libraryPieceFileMarkup(n,pieceIdentities);
+   return '<label class="piece-row"><input type="checkbox" data-piece="'+esc(n.id)+'" '+(picked.has(n.id)?'checked':'')+'><div><b>'+esc(n.title||'未命名')+'</b><p>'+esc((n.body||n.userText||'').slice(0,260))+'</p><small>'+esc(n.type==='frame'?(storyContainerLabel(n)||'分组及其内容'):longDocument?'长文':n.type==='table'?'可编辑表格':n.images?.length?'含图片':'内容')+'</small></div></label>'+reading+imageReading+libraryPieceFileMarkup(n,pieceIdentities);
   }).join('');
   bindLibraryPieceFileLinks(a,previewElement);
   $('pieceList').querySelectorAll('[data-library-piece-image]').forEach(details=>{
@@ -972,9 +986,19 @@ previewAsset=async function(id){const a=assetById(id);if(!a)return;const html=/\
 window.addEventListener('message',e=>{if(e.data?.type==='creative-preview-close'&&e.source===$('htmlDocument')?.contentWindow&&$('dialog').open)$('dialog').close()});
 // File links inside a card use the same reader as the library.
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-file-link]');if(!a)return;const n=board?.nodes.find(n=>n.id===a.closest('.node')?.dataset.id),file=n?.assetId?assetById(n.assetId):null;if(file&&(file.mime==='application/json'||/\.(json|html?)$/i.test(file.path))){e.preventDefault();e.stopPropagation();previewAsset(file.id)}},true);
+function storyContainerLabel(node){
+ const role=window.whiteboardStoryLayout?.role(node);
+ return role==='part'?'Part 段落':role==='folder'?'灵感文件夹':'';
+}
+function bundledStoryRoot(nodes){
+ if(!Array.isArray(nodes)||!nodes.some(storyContainerLabel))return null;
+ const tree=whiteboardStoryLayout.ownership(nodes),roots=nodes.filter(n=>!tree.parents.has(n.id));
+ return roots.length===1&&storyContainerLabel(roots[0])?roots[0]:null;
+}
 function libraryBundleKind(a){
  if(singleTextLibraryNote(a))return '便签';
- const nodes=a?.bundle?.nodes;
+ const nodes=a?.bundle?.nodes,root=bundledStoryRoot(nodes);
+ if(root)return storyContainerLabel(root);
  if(nodes?.length===1&&nodes[0]?.type==='table')return nodes[0].documentMode===true?'长文':'表格';
  return '组合';
 }
@@ -1193,7 +1217,7 @@ function mountCollectContentsReview(bundle){
   const list=document.createElement('ol'),array=value=>Array.isArray(value)?value:[],short=value=>Array.from(String(value??'')).slice(0,160).join('');
   for(const node of bundle.nodes){
    const row=document.createElement('li'),heading=document.createElement('strong'),kind=document.createElement('small'),text=document.createElement('p');
-   heading.textContent=node.title||'未命名内容';kind.textContent=node.type==='table'?(node.documentMode?'长文':'表格'):node.type==='note'?'便签':'内容';text.textContent=short(node.body);row.append(kind,heading);if(text.textContent)row.append(text);
+   heading.textContent=node.title||'未命名内容';kind.textContent=storyContainerLabel(node)||(node.type==='table'?(node.documentMode?'长文':'表格'):node.type==='note'?'便签':'内容');text.textContent=short(node.body);row.append(kind,heading);if(text.textContent)row.append(text);
    if(node.type==='table'){const table=document.createElement('p');table.textContent=short(array(node.columns).slice(0,4).join(' · ')+' / '+array(node.rows).slice(0,2).map(r=>array(r).slice(0,4).join(' · ')).join(' / '));row.append(table)}
    const images=array(node.images);if(images.length){const labels=document.createElement('p');labels.textContent='图片：'+images.slice(0,4).map(i=>short(i?.name||'附带图片')).join('、')+(images.length>4?' 等 '+images.length+' 张':'');row.append(labels)}
    list.append(row);
@@ -1204,7 +1228,7 @@ function mountCollectContentsReview(bundle){
 }
 askCollectSelection=function(){
  const bundle=selectionBundle();if(!bundle.nodes.length)return toast('先选择白板上的内容');
- const source=board,sourceId=boardId,name=bundle.nodes.length===1?bundle.nodes[0].title||'未命名内容':'内容组合';
+ const source=board,sourceId=boardId,name=bundle.nodes.length===1?bundle.nodes[0].title||'未命名内容':bundledStoryRoot(bundle.nodes)?.title||'内容组合';
  let nameField,destination,saveButton,target,busy=false;
  const active=()=>board===source&&boardId===sourceId&&!loading&&!blocked&&$('dialog').open&&nameField?.isConnected&&$('dialogBody').contains(nameField);
  showDialog('<h2>把选中内容收进库</h2><p>收录 '+bundle.nodes.length+' 块内容。原白板上的内容会保留。</p><label>内容名称<input id="collectName" value="'+esc(name)+'"></label><label>存放位置<select id="collectDestination">'+libraryFolderOptions(assetFolder)+'</select></label>',[['取消',()=>$('dialog').close()],['收进内容库',async()=>{

@@ -999,12 +999,24 @@
  function transferOwnership(nodes,ids,point){
   const owner=board.nodes.find(n=>n.id===point?._storyTarget&&role(n));
   const nextRank=owner?nextOwnedOrder(owner.id):0;
+  // Reused timeline fragments form their own rows at the insertion point.
+  // Every copy pass uses the new positions and IDs, including batch imports.
+  const tracks=new Map();
+  for(const n of nodes){
+   if(!isPart(n)||ids.has(n.storyParent)||owner&&canOwn(owner,n))continue;
+   const key=n.storyParent?'parent:'+n.storyParent:'track:'+JSON.stringify(trackOf(n)?.id??null);
+   let track=tracks.get(key);
+   if(!track){track={id:uid(),x:n.x,y:n.y};tracks.set(key,track)}
+   else if(n.x<track.x){track.x=n.x;track.y=n.y}
+   n.storyTrack=track;
+  }
   for(const [i,n] of nodes.entries()){
    const mapped=ids.get(n.storyParent);
    if(n.storyHiddenOutlet){
     if(mapped&&n.storyHiddenOutlet===n.storyParent)n.storyHiddenOutlet=mapped;
     else delete n.storyHiddenOutlet;
    }
+   if(isPart(n)&&(mapped||owner&&canOwn(owner,n)))delete n.storyTrack;
    if(mapped)n.storyParent=mapped;
    else if(owner&&canOwn(owner,n)){n.storyParent=owner.id;n.storyOrder=nextRank+i;if(n.storyFit!==false&&['note','image'].includes(n.type))n.storyFit=true}
    else delete n.storyParent;

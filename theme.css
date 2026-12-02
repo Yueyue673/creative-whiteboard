@@ -762,3 +762,22 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 @media(pointer:coarse){:root[data-appearance="archive-paper"] #creationDock .archive-tool{min-width:36px;min-height:40px}}
 #boardContents .explorer-symbol:has(.explorer-miniature){flex:0 0 49px;width:49px;height:32px;background:transparent}
 .explorer-miniature{display:block;width:100%;height:100%;object-fit:contain;border:1px solid var(--ui-line);border-radius:2px;box-sizing:border-box}
+
+/* Keep the disclosure separate from the canvas target. */
+#items .outline-entry{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;padding-inline-start:min(calc(var(--outline-depth)*12px),30%);position:relative}
+#items .outline-entry button{margin:0;min-width:0;color:inherit}
+#items .outline-item{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;column-gap:7px;width:100%;text-align:start;padding:6px 5px;background:transparent}
+#items .outline-item small{grid-column:2}
+#items .outline-path{color:var(--ui-muted);font-size:11px}
+#items .outline-fold{display:grid;place-items:center;width:20px;height:32px;padding:0;background:transparent;border:0}
+#items .outline-fold::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+#items .outline-fold[aria-expanded=true]::after{transform:rotate(45deg)}
+#items .outline-glyph{display:block;position:relative;box-sizing:border-box;width:11px;height:14px;border:1px solid currentColor;border-radius:2px;color:var(--ui-muted)}
+#items .outline-glyph.folder{width:15px;height:10px;margin-top:3px;border-radius:1px 2px 2px 2px;color:var(--ui-text);background:var(--ui-raised)}
+#items .outline-glyph.folder::before{content:"";position:absolute;left:-1px;top:-4px;width:7px;height:3px;border:1px solid currentColor;border-bottom:0;border-radius:2px 2px 0 0;background:var(--ui-raised)}
+#items .outline-glyph.table{width:14px;height:12px;background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat,linear-gradient(currentColor,currentColor) center/100% 1px no-repeat}
+#items .outline-glyph.image{width:14px;height:11px;background:linear-gradient(135deg,transparent 54%,currentColor 55%,currentColor 62%,transparent 63%)}
+#items .outline-glyph.draft::after{content:"";display:block;margin:4px 2px;height:2px;border-block:1px solid currentColor}
+#items .outline-item[data-fold][aria-expanded=false] .folder{background:var(--ui-line)}
+#items .outline-glyph.part{width:15px;height:9px;border-radius:2px;color:var(--ui-text)}
+#items .outline-glyph.part::after{content:"";position:absolute;top:100%;left:6px;height:4px;border-left:1px solid currentColor}

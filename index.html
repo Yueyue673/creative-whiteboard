@@ -4,7 +4,7 @@
 #manager{width:250px;flex-shrink:0;background:#fafafa;border-right:1px solid #ddd;padding:17px 12px;overflow:auto}#manager[hidden]{display:none}.manager-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.folder-actions{display:flex;gap:6px;margin:12px 0}.folder-actions button{padding:6px 9px;font-size:12px}.folder-row,.board-row{display:block;width:100%;text-align:left;border:0;background:transparent;margin:3px 0;overflow-wrap:anywhere}.folder-row.current,.board-row.current{background:#e5e5e5}.folder-row{font-weight:600}.board-row{font-size:13px}.manager-hint{font-size:12px;color:#888;margin:22px 6px}#folderControls{border-top:1px solid #ddd;margin-top:18px;padding-top:12px;display:flex;flex-wrap:wrap;gap:7px}#folderControls button{font-size:12px}.table-preview{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;background:#ffffff55;margin-top:8px}.table-preview td,.table-preview th{border:1px solid #0002;padding:5px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.table-preview th{background:#ffffff66}.table-count{font-size:11px;color:#777;margin-top:8px}#editor.table-editor{width:min(690px,58vw)}.table-actions{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.table-actions button{font-size:12px;padding:6px 9px}.table-scroll{overflow:auto;max-height:56vh;border:1px solid #ddd;border-radius:7px}.edit-table{border-collapse:collapse;width:100%;min-width:420px}.edit-table th,.edit-table td{border:1px solid #ddd;padding:0;min-width:135px;vertical-align:top}.edit-table th{position:sticky;top:0;background:#f1f1f1;z-index:2}.edit-table textarea,.edit-table input{border:0;border-radius:0;padding:10px;background:transparent;width:100%;min-width:135px;resize:vertical}.edit-table th input{font-weight:600}.edit-table textarea{min-height:72px;font-size:13px}.edit-table .row-number{min-width:30px;width:30px;text-align:center;font-size:11px;color:#999;background:#fafafa;padding:10px 6px}.edit-table .col-remove{font-size:10px;float:right;border:0;background:transparent;padding:2px 6px;color:#888}.table-help{font-size:12px;color:#777;line-height:1.7}.table-preview-more{font-size:11px;color:#777}@media(max-width:1100px){#manager{position:absolute;top:66px;bottom:0;left:0;z-index:35;box-shadow:5px 0 15px #0001}#editor.table-editor{width:min(690px,80vw)}header #status{display:none}}@media(max-width:850px){#boards{max-width:140px}header button{padding:7px 8px}#editor.table-editor{width:90vw}}
 
 </style><header><b>创作白板</b><select id="boards" aria-label="选择白板"></select><button id="newBoard">新建</button><button id="manage">文件夹</button><button id="assetsButton">素材</button><button id="toggleOutline">内容</button><button id="add">＋ 便签</button><button id="addTable">＋ 表格</button><button id="import">导入</button><span id="status">正在打开…</span><button id="undo" title="Ctrl+Z">撤销</button><button id="redo" title="Ctrl+Shift+Z">重做</button><details id="menu"><summary>更多</summary><div><button id="rename">重命名白板</button><button id="frame">将选中内容分组</button><button id="export">导出白板 JSON</button><button id="markdown">导出文字 Markdown</button><button id="reload">重新读取文件</button><button id="help">使用与保存说明</button></div></details></header>
-<main><aside id="manager" hidden><div class="manager-head"><b>我的白板</b><button id="closeManager" aria-label="关闭文件夹">×</button></div><input id="boardSearch" placeholder="搜索白板名称"><div class="folder-actions"><button id="createFolder">＋ 文件夹</button><button id="folderNewBoard">＋ 白板</button></div><div id="folderTree"></div><div id="folderControls"></div><p class="manager-hint">文件夹管理白板；一张白板里的内容仍可自由分组。</p></aside><aside id="outline" hidden><input id="search" placeholder="搜索标题、内容、标签" aria-label="搜索内容"><p>分组从左到右 · 组内从上到下</p><div id="items"></div></aside><section id="canvas" tabindex="0" aria-label="白板"><div id="world"><svg id="links"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:#929292;stroke:none;pointer-events:none"/></marker></defs><g id="edgePaths"></g></svg><div id="nodes"></div></div><div id="empty"><h1>从一个想法开始</h1><p>双击空白处写一张便签。<br>也可以粘贴文字，或拖入 Markdown、图片和旧白板文件。<br>先放进来，再慢慢摆。</p></div><div id="selection" hidden></div><div id="hint">右键拖动画布 · 左键选择和摆放<br>拖便签边缘的小圆点，连接两个想法</div><div id="canvasTools"><button id="minus" aria-label="缩小">−</button><button id="fit">全览</button><button id="plus" aria-label="放大">＋</button></div></section><aside id="editor" hidden></aside></main><input id="files" type="file" multiple accept=".json,.md,.txt,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif" hidden><div id="notice" hidden></div><div id="toast" hidden></div><dialog id="dialog"><div id="dialogBody"></div><div id="dialogActions"></div></dialog>
+<main><aside id="manager" hidden><div class="manager-head"><b>我的白板</b><button id="closeManager" aria-label="关闭文件夹">×</button></div><input id="boardSearch" placeholder="搜索白板名称"><div class="folder-actions"><button id="createFolder">＋ 文件夹</button><button id="folderNewBoard">＋ 白板</button></div><div id="folderTree"></div><div id="folderControls"></div><p class="manager-hint">文件夹管理白板；一张白板里的内容仍可自由分组。</p></aside><aside id="outline" hidden><input id="search" placeholder="搜索标题、内容、标签" aria-label="搜索内容"><div id="items"></div></aside><section id="canvas" tabindex="0" aria-label="白板"><div id="world"><svg id="links"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:#929292;stroke:none;pointer-events:none"/></marker></defs><g id="edgePaths"></g></svg><div id="nodes"></div></div><div id="empty"><h1>从一个想法开始</h1><p>双击空白处写一张便签。<br>也可以粘贴文字，或拖入 Markdown、图片和旧白板文件。<br>先放进来，再慢慢摆。</p></div><div id="selection" hidden></div><div id="hint">右键拖动画布 · 左键选择和摆放<br>拖便签边缘的小圆点，连接两个想法</div><div id="canvasTools"><button id="minus" aria-label="缩小">−</button><button id="fit">全览</button><button id="plus" aria-label="放大">＋</button></div></section><aside id="editor" hidden></aside></main><input id="files" type="file" multiple accept=".json,.md,.txt,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif" hidden><div id="notice" hidden></div><div id="toast" hidden></div><dialog id="dialog"><div id="dialogBody"></div><div id="dialogActions"></div></dialog>
 <script>
 // Escape dismisses the topmost viewer before canvas shortcuts.
 window.addEventListener('keydown',function(e){
@@ -368,14 +368,82 @@ function anchor(n,side){return side==='left'?{x:n.x,y:n.y+n.h/2}:side==='top'?{x
 function linePath(a,b){return 'M'+a.x+','+a.y+' L'+b.x+','+b.y}
 function drawEdges(){let html='';for(const e of board.edges){const a=board.nodes.find(n=>n.id===e.from),b=board.nodes.find(n=>n.id===e.to);if(!a||!b)continue;const p=anchor(a,e.fromSide||'right'),q=anchor(b,e.toSide||'left');html+='<g data-edge="'+esc(e.id)+'"><path class="'+(edgeId===e.id?'active':'')+'" d="'+linePath(p,q)+'" marker-end="url(#arrow)"/><text x="'+((p.x+q.x)/2)+'" y="'+((p.y+q.y)/2-9)+'" text-anchor="middle">'+esc(e.label||'')+'</text></g>'}if(gesture?.type==='link')html+='<path d="'+linePath(gesture.start,gesture.current)+'" style="stroke-dasharray:5 5;pointer-events:none"/>';$('edgePaths').innerHTML=html}
 function moveView(){$('world').style.transform='translate('+view().x+'px,'+view().y+'px) scale('+view().z+')'}
+const outlineFolds=new Map();
+function activateOutlineEntry(kind,id){
+ if(kind==='draft')return window.whiteboardStory?.openDraft(id);
+ const node=board?.nodes.find(n=>n.id===id);
+ if(!node)return;
+ if(kind==='collect'){
+  if(loading||blocked||window.whiteboardHosted?.role==='viewer')return;
+  selectNode(id);askCollectSelection();
+ }else{selectNode(id,true);focusNode(node)}
+}
 function renderOutline(){
- const q=$('search').value.toLowerCase();
- $('items').innerHTML=ordered().filter(n=>(typeof wfNodeText==='function'?wfNodeText(n):[n.title,n.body,n.userText,n.annotation,...(n.tags||[]),...(n.columns||[]),...(n.rows||[]).flat()].join(' ')).toLowerCase().includes(q)).map(n=>{
-  const source=[n.body,n.userText,n.annotation].find(text=>typeof text==='string'&&text.trim())||'',lines=source.trim().split(/\r?\n/),title=String(n.title||'').trim(),label=title||lines[0]||'未命名';
-  const preview=(title?source:lines.slice(1).join(' ')).replace(/\s+/g,' ').trim(),tags=(n.tags||[]).join(' · ');
-  return '<button data-open="'+esc(n.id)+'" class="'+(n.type==='frame'?'group ':'')+(selected.has(n.id)?'active':'')+'"><span class="outline-name" title="'+esc(label)+'">'+esc(label)+'</span>'+(!q.trim()&&preview?'<small class="outline-preview">'+esc(preview.slice(0,190))+'</small>':'')+(tags?'<small class="outline-tags">'+esc(tags)+'</small>':'')+'</button>';
- }).join('');
- $('items').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{selectNode(b.dataset.open,true);focusNode(board.nodes.find(n=>n.id===b.dataset.open))});
+ const list=$('items'),q=$('search').value.trim().toLowerCase();
+ const focusKey=list.contains(document.activeElement)?document.activeElement.dataset.fold:undefined;
+ let folded=outlineFolds.get(boardId);
+ if(!folded){folded=new Set();outlineFolds.set(boardId,folded)}
+ const nodes=ordered(),sections=[],byId=new Map(),tracks=new Map();
+ const model=window.whiteboardStoryLayout,tree=model?.ownership(nodes);
+ const classic=nodes.filter(n=>n.type==='frame'&&!model?.role(n));
+ const name=n=>String(n.title||'').trim()||String(n.body||'').trim().split(/\r?\n/)[0]||'未命名';
+ for(const n of nodes)byId.set(n.id,{key:'node:'+n.id,label:name(n),node:n,children:[]});
+ for(const roots of tree?.tracks.values()||[]){
+  if(tree.tracks.size<2)break;
+  const section={key:'lane:'+JSON.stringify(model.trackOf(roots[0])?.id??null),label:'时间线 · '+name(roots[0]),children:roots.map(n=>byId.get(n.id))};
+  for(const root of roots)tracks.set(root.id,section);
+ }
+ const addedTracks=new Set();
+ for(const n of nodes){
+  const entry=byId.get(n.id),parent=tree?.parents.get(n.id)||groupOf(n,classic)?.id;
+  if(parent)byId.get(parent).children.push(entry);
+  else if(tracks.has(n.id)){
+   const track=tracks.get(n.id);
+   if(!addedTracks.has(track)){sections.push(track);addedTracks.add(track)}
+  }else sections.push(entry);
+ }
+ if(tree)for(const [id,children] of tree.children){
+  const folders=children.filter(child=>child.type==='frame'),files=children.filter(child=>child.type!=='frame');
+  byId.get(id).children=[...folders,...files].map(child=>byId.get(child.id));
+ }
+ if(board.storyDrafts?.length)sections.push({key:'drafts',label:'剧本',children:board.storyDrafts.map(d=>({key:'draft:'+d.id,label:d.title||'未命名剧本',draft:d,children:[]}))});
+ const rows=[];
+ function visit(entry,depth,path){
+  const {node:n,draft,label,key,children}=entry;
+  const source=n?[n.body,n.userText,n.annotation].find(v=>typeof v==='string'&&v.trim())||'':draft?.text||'';
+  const searchable=!q?'':n?(typeof wfNodeText==='function'?wfNodeText(n):[label,source,...(n.tags||[])].join(' ')):label+' '+source;
+  const matches=!q||searchable.toLowerCase().includes(q),container=!draft&&(!n||n.type==='frame');
+  if(matches&&(!q||n||draft)){
+   const preview=draft||n?.title?source:source.trim().split(/\r?\n/).slice(1).join(' '),tags=(n?.tags||[]).join(' · ');
+   const toggle=children.length&&!q,open=!folded.has(key),title=esc(label);
+   const kind=model?.role(n)==='part'?'part':container?'folder':draft?'draft':n?.type==='table'?'table':n?.type==='image'||n?.images?.length?'image':'file';
+   const caption='<i class="outline-glyph '+kind+'" aria-hidden="true"></i><span class="outline-name" title="'+title+'">'+title+'</span>';
+   const foldAttr=' data-fold="'+esc(key)+'" aria-expanded="'+open+'"';
+   const button=n?'data-open="'+esc(n.id)+'"':draft?'data-draft="'+esc(draft.id)+'"':foldAttr;
+   rows.push('<div class="outline-entry" style="--outline-depth:'+Math.min(q?0:depth,12)+'">'+
+    (toggle&&n?'<button class="outline-fold"'+foldAttr+' aria-label="'+(open?'折叠':'展开')+' '+title+'"></button>':'<span class="outline-indent"></span>')+
+    '<button '+button+' class="outline-item '+(n&&selected.has(n.id)?'active':'')+'">'+caption+
+    (q&&path.length?'<small class="outline-path">'+esc(path.join(' › '))+'</small>':'')+
+    (!q&&preview.trim()?'<small class="outline-preview">'+esc(preview.replace(/\s+/g,' ').trim().slice(0,190))+'</small>':'')+
+    (tags?'<small class="outline-tags">'+esc(tags)+'</small>':'')+'</button></div>');
+  }
+  if(q||!folded.has(key))for(const child of children)visit(child,depth+1,[...path,label]);
+ }
+ for(const entry of sections)visit(entry,0,[]);
+ list.innerHTML=rows.join('');
+ for(const b of list.querySelectorAll('[data-fold]'))b.onclick=()=>{
+  const key=b.dataset.fold;if(folded.has(key))folded.delete(key);else folded.add(key);renderOutline();
+ };
+ for(const b of list.querySelectorAll('[data-open]')){
+  b.onclick=()=>activateOutlineEntry('focus',b.dataset.open);
+  b.oncontextmenu=e=>{
+   e.preventDefault();e.stopPropagation();
+   const source=boardId,id=b.dataset.open,run=kind=>{if(boardId===source)activateOutlineEntry(kind,id)};
+   fileMenu(e,[['在画布中定位',()=>run('focus')],['收进内容库',()=>run('collect')]]);
+  };
+ }
+ for(const b of list.querySelectorAll('[data-draft]'))b.onclick=()=>activateOutlineEntry('draft',b.dataset.draft);
+ if(focusKey!==undefined)Array.from(list.querySelectorAll('[data-fold]')).find(b=>b.dataset.fold===focusKey)?.focus({preventScroll:true});
 }
 function render(){drawNodes();renderOutline();updateButtons();if(editorId&&!board.nodes.some(n=>n.id===editorId)){editorId=null;$('editor').hidden=true}}
 function selectNode(id,edit=false){selected=new Set([id]);edgeId=null;render();if(edit)openEditor(id)}
@@ -383,7 +451,7 @@ function openEditor(id){if(!board.nodes.some(n=>n.id===id))return;editorId=id;se
 function openEdge(id){const e=connectorById(id);if(!e)return;edgeId=id;selected.clear();askName('这条连线表示什么？',e.label||'',label=>{if(connectorById(id)!==e||label===(e.label||''))return;undoPoint();saveConnectorLabel(e,label);render();change()});render()}
 function addNote(p=center(),data={}){cancelCanvasGesture();undoPoint();const n={id:uid(),type:'note',sizeMode:'auto',x:p.x-150,y:p.y-50,w:300,h:120,title:'',body:'',userText:'',annotation:'',tags:[],color:colors[0],...data};board.nodes.push(n);selectNode(n.id,true);change();$('title').focus()}
 function removeSelected(){cancelCanvasGesture();if(!selected.size&&!edgeId)return;undoPoint();if(edgeId)window.whiteboardStory?.disconnectBranch(edgeId);window.whiteboardStory?.releaseDeletedOwners(selected);board.nodes=board.nodes.filter(n=>!selected.has(n.id));board.edges=board.edges.filter(e=>e.id!==edgeId&&!selected.has(e.from)&&!selected.has(e.to));selected.clear();edgeId=null;editorId=null;$('editor').hidden=true;render();change()}
-function duplicate(){cancelCanvasGesture();if(!selected.size)return;undoPoint();const ids=new Map();const copies=board.nodes.filter(n=>selected.has(n.id)).map(n=>{const c={...clone(n),id:uid(),x:n.x+40,y:n.y+40};ids.set(n.id,c.id);return c});window.whiteboardStory?.transferOwnership(copies,ids);const edges=board.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>({...e,id:uid(),from:ids.get(e.from),to:ids.get(e.to)}));board.nodes.push(...copies);board.edges.push(...edges);selected=new Set(copies.map(n=>n.id));render();change()}
+function duplicate(){cancelCanvasGesture();if(!selected.size)return;undoPoint();const ids=new Map();const included=expandStorySelection(board.nodes,new Set(selected));const copies=board.nodes.filter(n=>included.has(n.id)).map(n=>{const c={...clone(n),id:uid(),x:n.x+40,y:n.y+40};ids.set(n.id,c.id);return c});window.whiteboardStory?.transferOwnership(copies,ids);const edges=board.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>({...e,id:uid(),from:ids.get(e.from),to:ids.get(e.to)}));board.nodes.push(...copies);board.edges.push(...edges);selected=new Set(copies.map(n=>n.id));render();change()}
 function groupSelection(){cancelCanvasGesture();undoPoint();const ns=board.nodes.filter(n=>selected.has(n.id)&&n.type!=='frame'),p=center(),x=ns.length?Math.min(...ns.map(n=>n.x))-30:p.x-250,y=ns.length?Math.min(...ns.map(n=>n.y))-65:p.y-150;const n={id:uid(),type:'frame',title:'新分组',body:'',x,y,w:ns.length?Math.max(...ns.map(n=>n.x+n.w))-x+30:560,h:ns.length?Math.max(...ns.map(n=>n.y+n.h))-y+30:420};board.nodes.unshift(n);selectNode(n.id,true);change();$('title').focus();$('title').select()}
 function focusNode(n){if(!n)return;const r=$('canvas').getBoundingClientRect();board.view={x:r.width/2-(n.x+n.w/2)*view().z,y:r.height/2-(n.y+n.h/2)*view().z,z:view().z};moveView();change(true)}
 function zoom(f,x,y){const r=$('canvas').getBoundingClientRect();x??=r.left+r.width/2;y??=r.top+r.height/2;const p=worldPoint(x,y),z=Math.max(.15,Math.min(32,view().z*f));board.view={x:x-r.left-p.x*z,y:y-r.top-p.y*z,z};moveView();change(true)}

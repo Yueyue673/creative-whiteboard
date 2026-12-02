@@ -117,7 +117,7 @@
   board.storyDrafts=[...drafts(),item];
   board.storyActiveDraft=item.id;
   sync();
-  change();
+  renderOutline();change();
   body.focus();
  }
  create.onclick=newDraft;
@@ -132,7 +132,7 @@
   if(!writable()||!item)return;
   item.title=title.value;
   pick.selectedOptions[0].textContent=titleOf(item);
-  change();
+  renderOutline();change();
  };
  // Showing the sidebar can clear the selection after the menu click. A
  // keyboard return resumes writing there, but a click picks a new position.
@@ -171,6 +171,10 @@
   else updateAvailability();
  });
  new MutationObserver(updateAvailability).observe($('status'),{childList:true,subtree:true,characterData:true});
+ whiteboardStory.openDraft=id=>{
+  if(!drafts().some(item=>item.id===id))return;
+  open();pick.value=id;pick.onchange();body.focus();
+ };
  whiteboardStory.action('打开剧本',open);
 
  // Draft input uses the editor's own undo. Moving canvas cards must not roll
