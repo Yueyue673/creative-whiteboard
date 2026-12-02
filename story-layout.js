@@ -57,11 +57,10 @@
    const spread=parts.length>1&&(node.storyChildLayout==='branch'||nested&&node.storyChildLayout!=='stack');
    childAxes.set(node.id,spread?'x':'y');
    headerByPart.set(node.id,header);
-   // Wrap by card count so typing or resizing one card never changes its column.
-   const count=Math.ceil(Math.sqrt(cards.length));
-   const columns=Array.from({length:count},()=>[]);
-   cards.forEach((card,i)=>columns[i%count].push(card));
-   const widths=columns.map(list=>maxWidth(list)+(list.length>1?12:0));
+   // Keep direct attachments in reading order; nested Parts reserve their own rows.
+   const count=cards.length;
+   const columns=cards.map(card=>[card]);
+   const widths=cards.map(card=>card.w);
    const bank=widths.reduce((total,w)=>total+w,Math.max(0,count-1)*gap);
    columnsByOwner.set(node.id,columns);
 

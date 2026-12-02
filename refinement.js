@@ -186,7 +186,7 @@
   if(!selectionExists(selectionVisit))selectionVisit=null;selectionTools.classList.toggle('selection-browsing',!!selectionVisit);if(contentsScope&&!ownsSelection(contentsScope))closeContents();
   if(!active){closeContents();if(selectionTools.contains(document.activeElement))canvas.focus({preventScroll:true});return}
   const count=nodes.length+' 项',label=selectionCount;if(label.textContent!==count)label.textContent=count;label.setAttribute('aria-label','查看选中的 '+nodes.length+' 项内容');selectionTools.setAttribute('aria-label','所选'+nodes.length+'项的操作');
-  selectionTools.querySelector('[data-selection-group]').hidden=nodes.some(n=>n.type==='frame');
+  selectionTools.querySelector('[data-selection-group]').hidden=nodes.some(n=>n.type==='frame'&&n.storyRole!=='part');
   selectionTools.querySelector('.selection-transfer').hidden=!nodes.some(n=>canvasBlock(n.id)?.querySelector('.block-transfer'));
   for(const b of selectionTools.querySelectorAll('button'))b.disabled=blocked;
   selectionCount.disabled=blocked||!!saveError;

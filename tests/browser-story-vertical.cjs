@@ -50,6 +50,16 @@ async function exercise(page, base) {
   await undo();
   assert.deepEqual((await state()).nodes,initial.nodes);
 
+  await start('first');
+  await move(await head('second',.5,14));
+  const sibling=await box('second');
+  await move([sibling.x+sibling.width*.5,sibling.y+sibling.height*.86]);
+  assert.equal(await frame.evaluate(()=>gesture.drop.parentId),'second','drop inside an existing sibling');
+  await page.mouse.up();
+  assert.equal(find(await state(),'first').storyParent,'second');
+  await undo();
+  assert.deepEqual((await state()).nodes,initial.nodes);
+
   // Holding an insertion point must not silently turn a reorder into a reparent.
   async function enterPocket(id){
     await move(await head(id));

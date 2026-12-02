@@ -586,6 +586,8 @@ async function exercise(page, base) {
     assert.equal(last.storyParent,'opening');
     assert.equal(crowded.nodes.filter(n=>n.storyParent==='opening').length,index+2);
     assert.deepEqual(crowded.edges,saved.edges,'creating an owned card does not add a manual reference');
+    const row=crowded.nodes.filter(n=>n.storyParent==='opening').sort((a,b)=>a.storyOrder-b.storyOrder);
+    for(let i=1;i<row.length;i++)assert(row[i].x>=row[i-1].x+row[i-1].w,'each added card has its own column');
     await verifyGroups(crowded);
   }
   const crowded=await boardState();

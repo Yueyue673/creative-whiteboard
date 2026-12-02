@@ -239,7 +239,8 @@ async function exerciseOutletGeometry(browser,base){
   const part=(id,x,order)=>({id,type:'frame',storyRole:'part',title:id,x,y:0,w:200,h:42,storyOrder:order});
   const note=(id,x,y,parent)=>({id,title:id,type:'note',body:'',x,y,w:210,h:110,storyParent:parent});
   const data={name:'接头与手动引用',format:'creative-board',version:1,view:{x:100,y:100,z:1},storyOrigin:{x:0,y:0},
-    nodes:[part('first',0,0),part('next',240,1),note('owned',0,95,'first'),note('second',240,95,'first'),note('loose',240,315,null)],edges:[]};
+    nodes:[part('first',0,0),part('next',240,1),note('owned',0,95,'first'),note('second',240,95,'first'),note('loose',240,315,null),
+      {id:'old-group',title:'旧分组',type:'frame',x:920,y:20,w:300,h:250},note('old-note',950,80,null)],edges:[]};
   assert.equal((await fetch(base+'/api/boards/outlet-geometry',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(data)})).status,200);
   const page=await browser.newPage({viewport:{width:1360,height:900}});
   await page.goto(base+'/?board=outlet-geometry');
@@ -297,12 +298,47 @@ async function exerciseOutletGeometry(browser,base){
   await drag(card,[card[0]+80,card[1]+230]);await page.mouse.up();
   const after=await frame.evaluate(()=>({parent:board.nodes.find(n=>n.id==='owned').storyParent,edges:board.edges.map(e=>e.id)}));
   assert(!after.parent);assert.deepEqual(after.edges,ids,'moving out only removes the ownership branch');
+  const properties=()=>frame.evaluate(()=>{
+    const {x,y,storyParent,storyOrder,...card}=board.nodes.find(n=>n.id==='owned');
+    return card;
+  });
+  const originalProperties=await properties();
+  await drag(await at(owned,.1,.12),await at(node('first').locator('h3')));await page.mouse.up();
+  assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='owned').storyParent),'first');
+  assert.deepEqual(await properties(),originalProperties,'placing a card preserves its content, style and size mode');
+  await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='owned').storyParent),'first');
   assert(await frame.evaluate(()=>whiteboardPane.flush()));
   await page.reload();await page.waitForFunction(()=>pane(current())?.state()?.boardId==='outlet-geometry'&&!pane(current()).state().loading);
   const reopened=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
   assert.deepEqual(await reopened.evaluate(()=>board.edges.map(e=>e.id)),ids);
+  const existing=await reopened.evaluate(()=>clone(board.nodes));
+  await reopened.locator('#nodes>[data-id=loose]').click({position:{x:8,y:10}});
+  await reopened.locator('#nodes>[data-id=first] h3').click({modifiers:['Shift']});
+  const groupButton=reopened.locator('[data-selection-group]');
+  if(await groupButton.isVisible())await groupButton.click();
+  else{
+    await reopened.locator('#selectionMore').click();
+    await reopened.getByText('组成一组',{exact:true}).click();
+  }
+  await reopened.locator('#nameInput').fill('窗边的一组镜头');
+  await reopened.getByRole('button',{name:'确定',exact:true}).click();
+  const grouped=await reopened.evaluate(()=>clone(board.nodes));
+  const owner=grouped.find(n=>n.title==='窗边的一组镜头');
+  assert.equal(owner.storyRole,'part');
+  for(const id of ['first','loose'])assert.equal(grouped.find(n=>n.id===id).storyParent,owner.id);
+  assert.equal(grouped.find(n=>n.id==='owned').storyParent,'first');
+  assert.deepEqual(await reopened.evaluate(()=>board.edges.map(e=>e.id)),ids);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await reopened.evaluate(()=>board.nodes),existing);
+  await reopened.locator('#fit').click();
+  await reopened.locator('#nodes>[data-id=old-group] h3').click();
+  await reopened.getByText('创作节点',{exact:true}).click();
+  await reopened.getByRole('button',{name:'转为 Part'}).click();
+  assert.equal(await reopened.evaluate(()=>board.nodes.find(n=>n.id==='old-note').storyParent),'old-group');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await reopened.evaluate(()=>board.nodes),existing);
   await page.close();
   console.log('Verified live socket alignment, separate card landings, manual links after detachment, undo and reload.');
 }

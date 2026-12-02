@@ -531,25 +531,11 @@
   if(visible&&admissible(g,base.byId.get(visible[0]))){
    const [id,box]=visible,headerHeight=Math.min(box.h,whiteboardStoryLayout.heading);
    const lower=box.y+headerHeight*.68;
-   if(point.y<lower){
-    if(g.aimFace?.id!==id)g.aimFace={id,x:point.x,y:point.y};
-    else{
-     g.aimFace.y=Math.min(g.aimFace.y,point.y);
-     if((point.y-g.aimFace.y)*z<6)g.aimFace.x=point.x;
-    }
-   }
-   const aim=g.aimFace?.id===id?g.aimFace:g.start;
-   const vertical=Math.abs(point.y-aim.y),sideMargin=Math.max(12,box.w*.25);
-   // Do not turn the growing preview of an empty Part into a growing hit
-   // zone. Its original lower lip and the explicit pocket stay distinct.
+   // A narrow lower-centre landing is spatial: it works from either side and
+   // between siblings, while the heading and its outer edges stay reorder zones.
+   const sideMargin=box.w*.25;
    const pocket={x:box.x+sideMargin,y:lower,w:box.w-2*sideMargin,h:box.y+headerHeight-lower};
-   const originalParent=base.parents.get(g.node.id);
-   const deliberate=g.aimFace?.id===id||z>=.7;
-   const children=(base.children.get(id)||[]).filter(isPart);
-   const verticalIntent=children.length?1.25:.6;
-   const sameStack=originalParent&&base.parents.get(id)===originalParent;
-   if(id!==originalParent&&!sameStack&&deliberate&&vertical*z>=Math.min(10,headerHeight*z/4)&&
-      vertical>Math.abs(point.x-aim.x)*verticalIntent&&contains(pocket,point)){
+   if(id!==base.parents.get(g.node.id)&&contains(pocket,point)){
     const drop={parentId:id,index:0,intent:'nest',targetId:id};
     g.facePocket={box:pocket,drop};
     return drop;
@@ -1054,7 +1040,6 @@
     updateStoryParent(node,g.base,oldParent,parentId);
     if(managed){
      peers.forEach((peer,i)=>{peer.storyOrder=i});
-     if(!role(node)&&node.storyFit!==false&&['note','image'].includes(node.type))node.storyFit=true;
     }else{
      delete node.storyOrder;
      node.x=g.original.get(node.id).x+g.point.x-g.start.x;
@@ -1114,7 +1099,7 @@
    }
    if(isPart(n)&&(mapped||owner&&canOwn(owner,n)))delete n.storyTrack;
    if(mapped)n.storyParent=mapped;
-   else if(owner&&canOwn(owner,n)){n.storyParent=owner.id;n.storyOrder=nextRank+i;if(n.storyFit!==false&&['note','image'].includes(n.type))n.storyFit=true}
+   else if(owner&&canOwn(owner,n)){n.storyParent=owner.id;n.storyOrder=nextRank+i}
    else delete n.storyParent;
   }
  }
@@ -1132,7 +1117,53 @@
   }
   return false;
  }
- window.whiteboardStory={auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,cardRelationRoute,
+ function groupSelected(){
+  if(!enabled()||selected.size<2||!board.nodes.some(isPart))return false;
+  const tree=currentLayout();
+  const members=board.nodes.filter(n=>selected.has(n.id));
+  if(members.some(n=>n.type==='frame'&&!isPart(n))){
+   if(!members.some(isPart))return false;
+   toast('请选中段落和要收纳的卡片');return true;
+  }
+  const roots=members.filter(n=>{
+   for(let id=tree.parents.get(n.id);id;id=tree.parents.get(id))if(selected.has(id))return false;
+   return true;
+  });
+  if(roots.length<2){toast('所选内容已经在同一段落内');return true}
+  const owner=board,first=roots[0],common=tree.parents.get(first.id);
+  const parent=common&&isPart(tree.byId.get(common))&&roots.every(n=>tree.parents.get(n.id)===common)?common:null;
+  const parts=roots.filter(isPart);
+  const depth=parent?tree.numbers.get(parent).split('.').length:0;
+  if(parts.some(n=>[...descendants(tree,n.id)].some(id=>tree.numbers.has(id)&&
+     depth+2+tree.numbers.get(id).split('.').length-tree.numbers.get(n.id).split('.').length>maximumDepth))){
+   toast('无法再增加一层段落');return true;
+  }
+  askName('将所选内容组成 Part','',name=>{
+   if(board!==owner||!enabled()||!members.every(n=>board.nodes.includes(n)))return;
+   cancelCanvasGesture();undoPoint();
+   const x=Math.min(...roots.map(n=>n.x)),y=Math.min(...roots.map(n=>n.y));
+   const group={id:uid(),type:'frame',storyRole:'part',title:name,body:'',tags:[],x,y,w:160,h:42};
+   if(parent)group.storyParent=parent;
+   const sameRow=parts.length&&parts.every(n=>!tree.parents.has(n.id)&&trackOf(n)?.id===trackOf(parts[0])?.id);
+   if(!parent)setPartTrack(group,sameRow?trackOf(parts[0]):{id:uid(),x,y:y-64});
+   const peers=(parent?tree.children.get(parent):sameRow?tree.tracks.get(trackOf(parts[0])?.id??null):[])||[];
+   const siblings=peers.filter(isPart);
+   const index=siblings.findIndex(n=>parts.includes(n));
+   siblings.splice(index<0?siblings.length:index,0,group);
+   siblings.forEach((n,i)=>{n.storyOrder=i});
+   board.nodes.push(group);
+   roots.sort((a,b)=>Number(isPart(b))-Number(isPart(a))||
+    (peers.includes(a)&&peers.includes(b)?peers.indexOf(a)-peers.indexOf(b):a.x-b.x||a.y-b.y));
+   roots.forEach((n,i)=>{
+    updateStoryParent(n,tree,tree.parents.get(n.id),group.id);
+    if(isPart(n))setPartTrack(n,null);
+    n.storyOrder=i;
+   });
+   selectNode(group.id);revealPart(group);change();
+  });
+  return true;
+ }
+ window.whiteboardStory={groupSelected,auto,transferOwnership,role,releaseDeletedOwners,nearestBottomOutlet,cardRelationRoute,
   hidePreviewEdge:id=>!!projection&&previewHiddenBranches.has(id),implicitConnector,ownedConnectorRoute,nameImplicitConnector,disconnectBranch,isPartAncestor,
   fitBounds:()=>ownershipLines.firstElementChild?ownershipLines.getBBox():null};
 
@@ -1214,8 +1245,15 @@
  function revealPart(node,anchor){
   const {x,y,z}=view(),rect=canvas.getBoundingClientRect();
   const margin=Math.min(16,rect.width/8,rect.height/8);
-  const heading=n=>({left:x+n.x*z,right:x+(n.x+n.w)*z,top:y+n.y*z,
-   bottom:y+(n.y+Math.min(n.h,whiteboardStoryLayout.heading))*z});
+  const heading=n=>{
+   const bounds={left:x+n.x*z,right:x+(n.x+n.w)*z,top:y+n.y*z,
+    bottom:y+(n.y+Math.min(n.h,whiteboardStoryLayout.heading))*z};
+   if(isPart(n)&&n.w*z>rect.width-2*margin){
+    const tab=host.querySelector('[data-id="'+CSS.escape(n.id)+'"] .story-part-tab')?.getBoundingClientRect();
+    if(tab){bounds.left=tab.left-rect.left;bounds.right=tab.right-rect.left}
+   }
+   return bounds;
+  };
   const added=heading(node),reference=anchor?heading(anchor):added;
   // Preserve both titles where they fit, and prioritize the beginning of
   // the moved or added title when the pane is narrower than the pair.
@@ -1446,7 +1484,21 @@
   referenceToggle.setAttribute('aria-pressed',String(referencesHidden));
   const parts=board?.nodes.filter(isPart)||[];
   const anchor=selected.size===1?parts.find(part=>selected.has(part.id)):null;
+  const candidate=selected.size===1?board.nodes.find(n=>selected.has(n.id)):null;
   const actions=anchor?partActions(anchor.id):[];
+  if(candidate?.type==='frame'&&!isPart(candidate)){
+   actions.push(['转为 Part',()=>{
+    if(!enabled()||!board.nodes.includes(candidate)||isPart(candidate))return;
+    const tree=ownership(board.nodes);
+    const cards=board.nodes.filter(n=>tree.parents.get(n.id)===candidate.id||
+     (!role(candidate)&&!tree.parents.has(n.id)&&groupOf(n)?.id===candidate.id));
+    cancelCanvasGesture();undoPoint();
+    candidate.storyRole='part';
+    candidate.storyTrack={id:uid(),x:candidate.x,y:candidate.y};
+    cards.forEach((n,i)=>{n.storyParent=candidate.id;n.storyOrder=i});
+    selectNode(candidate.id);revealPart(candidate);change();
+   }]);
+  }
   separatePart.hidden=!parts.length;
   newPart.textContent=parts.length?'在成片末尾新建 Part':'新建 Part';
   placementMenu.replaceChildren();
@@ -1455,7 +1507,7 @@
    const reference=document.createElement('div');
    reference.id='storyPlacementReference';
    reference.className='story-placement-reference';
-   reference.textContent=anchor.title||'未命名 Part';
+   reference.textContent=candidate.title||'未命名';
    placementMenu.setAttribute('aria-labelledby',reference.id);
    placementMenu.append(reference);
   }else placementMenu.removeAttribute('aria-labelledby');
@@ -1471,7 +1523,7 @@
  }
  addNote=function(point,data={}){
   const plain=(!data.type||data.type==='note')&&data.sizeMode!=='manual'&&data.storyFit===undefined&&data.w===undefined;
-  return createNote(point,plain&&board?.nodes.some(isPart)?{...newCardDimensions(),...data}:data);
+  return createNote(point,plain?{...newCardDimensions(),...data}:data);
  };
  function newIdea(data={}){
   if(enabled())addNote(undefined,{...newCardDimensions(),...data});

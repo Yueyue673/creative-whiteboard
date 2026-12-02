@@ -290,11 +290,11 @@
    // A Part can cover a whole subtree. Keep its visible title in the writing
    // pane when the script opens, even if its full container is wider than the pane.
    const rect=label&&label.getBoundingClientRect(),v=view();
-   const titleInView=rect&&x*v.z+v.x<width&&x*v.z+v.x+rect.width>0&&
-    y*v.z+v.y<height&&y*v.z+v.y+rect.height>0;
-   if(titleInView){
-    v.x=readingViewAxis('x',width,r.width,x,rect.width/v.z);
-    v.y=readingViewAxis('y',height,r.height,y,rect.height/v.z);
+   const canvasRect=rect&&canvas.getBoundingClientRect();
+   const left=rect&&rect.left-canvasRect.left,top=rect&&rect.top-canvasRect.top;
+   if(rect&&left<width&&left+rect.width>0&&top<height&&top+rect.height>0){
+    v.x=readingViewAxis('x',width,r.width,(left-v.x)/v.z,rect.width/v.z);
+    v.y=readingViewAxis('y',height,r.height,(top-v.y)/v.z,rect.height/v.z);
    }else{
     view().x=chosen.length?(reading?readingViewAxis('x',width,r.width,x,w):resizeViewAxis('x',width,r.width,x,w)):view().x+dx/2;view().y=chosen.length?(reading?readingViewAxis('y',height,r.height,y,h):resizeViewAxis('y',height,r.height,y,h)):view().y+dy/2;
    }
