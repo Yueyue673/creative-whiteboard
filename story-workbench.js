@@ -116,7 +116,11 @@
  }
  const currentLayout=()=>layout(board.nodes,origin(),titleWidth,board.edges);
  function reflow(){
-  const result=currentLayout();
+  const anchor=origin(),result=layout(board.nodes,anchor,titleWidth,board.edges);
+  // Older boards can derive their row origin from the first frame. Keep
+  // that logical origin if a leftward extension moves the frame's edge.
+  const first=result.tracks.get(null)?.[0];
+  if(first&&!board.storyOrigin&&result.boxes.get(first.id).x!==anchor.x)board.storyOrigin=anchor;
   for(const [id,box] of result.boxes)Object.assign(result.byId.get(id),box);
   return result;
  }
@@ -496,7 +500,7 @@
  function cardRelationRoute(a,b,sides,label){
   const obstacle=n=>{
    const box=connectorBounds(n);
-   return {id:n.id,...box,inkHeight:isPart(n)?Math.min(box.h,whiteboardStoryLayout.heading):box.h};
+   return {id:n.id,...box,part:isPart(n),inkHeight:isPart(n)?Math.min(box.h,whiteboardStoryLayout.heading):box.h};
   };
   const scene=()=>board.nodes.some(isPart)?board.nodes.map(obstacle):null;
   const pass=connectorReadPass;
@@ -824,12 +828,12 @@
   const before=point.y<box.y+lip||(point.y<=box.y+box.h-lip&&point.x<box.x+box.w/2);
   return {parentId,index:before?index:index+1};
  }
- function withPlacement(g,drop){
+ function withPlacement(g,drop,position){
   const peers=sequence(g.base,g.node,drop.parentId,drop.index,drop.track||null),ranks=new Map(peers.map((peer,i)=>[peer.id,i]));
   return board.nodes.map(n=>{
    if(!ranks.has(n.id))return n;
    if(n.id!==g.node.id)return {...n,storyOrder:ranks.get(n.id)};
-   return {...n,storyParent:drop.parentId,storyTrack:drop.track||undefined,storyOrder:ranks.get(n.id)};
+   return {...n,...position,storyParent:drop.parentId,storyTrack:drop.track||undefined,storyOrder:ranks.get(n.id)};
   });
  }
  const reduceMovement=matchMedia('(prefers-reduced-motion: reduce)');
@@ -886,8 +890,13 @@
   const previous=g.drop;
   g.drop=folder?null:part?partDrop(g,point):cardDrop(g,point);
   const placementChanged=!g.preview||previous?.parentId!==g.drop?.parentId||previous?.index!==g.drop?.index||previous?.track?.id!==g.drop?.track?.id;
-  if(placementChanged){
-   setPreview(g,g.drop?layout(withPlacement(g,g.drop),g.origin,titleWidth,board.edges):g.base);
+  const movingReference=!part&&!folder&&!g.drop.parentId&&
+   (g.base.widthReferences.has(g.node.id)||g.preview?.widthReferences.has(g.node.id)||
+    placementChanged&&board.edges.some(e=>e.from===g.node.id||e.to===g.node.id));
+  if(placementChanged||movingReference){
+   const original=g.original.get(g.node.id);
+   const position=movingReference?{x:original.x+dx,y:original.y+dy}:null;
+   setPreview(g,g.drop?layout(withPlacement(g,g.drop,position),g.origin,titleWidth,board.edges):g.base);
   }
   // Pointer motion within one slot only moves the dragged group. A new slot
   // is what changes the other Parts and the insertion frame.
@@ -898,7 +907,7 @@
    const original=g.original.get(id);
    boxes.set(id,{...original,x:original.x+dx,y:original.y+dy});
   }
-  paintProjection(boxes,g.ids,!placementChanged);
+  paintProjection(boxes,g.ids,!placementChanged&&!movingReference);
   if(placementChanged)storyCardAppearance(preview);
   showOwnership(g.preview,boxes);
   const parent=g.base.byId.get(g.drop?.parentId);
@@ -1012,7 +1021,7 @@
    let row=rows.get(key);
    if(!row){
     const complete=!parent&&base.tracks.get(track?.id??null)?.every(n=>ids.has(n.id));
-    row={members:[],id:complete?(track?.id??null):uid()};rows.set(key,row);
+    row={members:[],id:complete?(track?.id??null):uid(),anchor:complete?(track||origin()):null};rows.set(key,row);
    }
    row.members.push(node);
   }
@@ -1028,7 +1037,7 @@
    if(copy.storyParent){delete copy.storyParent;delete copy.storyOrder;delete copy.storyHiddenOutlet}
   }
   for(const row of g.rows.values()){
-   const first=row.members[0],start={x:first.x+dx,y:first.y+dy};
+   const first=row.anchor||row.members[0],start={x:first.x+dx,y:first.y+dy};
    if(row.id===null)g.nextOrigin=start;
    for(const [i,n] of row.members.entries()){
     const copy=edits.get(n.id);setPartTrack(copy,row.id===null?null:{id:row.id,...start});

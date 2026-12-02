@@ -49,18 +49,30 @@
   const childAxes=new Map(),headerByPart=new Map();
   // A referenced card keeps its owner and position. Reserve its width once
   // even if the two nodes have several named links or link in both directions.
-  const references=new Map();
+  const references=new Map(),margins=new Map(),widthReferences=new Set();
+  function reserve(owner,card,viaMaterial=false){
+   if(!references.has(owner.id))references.set(owner.id,new Map());
+   const refs=references.get(owner.id);
+   if(viaMaterial)widthReferences.add(card.id);
+   if(!viaMaterial||!refs.has(card.id))refs.set(card.id,{width:card.w,viaMaterial});
+  }
   for(const edge of edges){
    if(edge.storyBranch)continue;
    const a=tree.byId.get(edge.from),b=tree.byId.get(edge.to);
    if(!a||!b)continue;
+   // A loose note can be referenced from a Part's material as well as
+   // from its header. Cross-Part links do not annex another Part's bank.
+   if(a.type!=='frame'&&b.type!=='frame'){
+    const ownerA=tree.byId.get(tree.parents.get(a.id)),ownerB=tree.byId.get(tree.parents.get(b.id));
+    if(role(ownerA)==='part'&&!ownerB)reserve(ownerA,b,true);
+    if(role(ownerB)==='part'&&!ownerA)reserve(ownerB,a,true);
+    continue;
+   }
    const owner=role(a)==='part'?a:b,card=owner===a?b:a;
    if(role(owner)!=='part'||card.type==='frame')continue;
    let ancestor=tree.parents.get(card.id);
    while(ancestor&&ancestor!==owner.id)ancestor=tree.parents.get(ancestor);
-   if(ancestor)continue;
-   if(!references.has(owner.id))references.set(owner.id,new Map());
-   references.get(owner.id).set(card.id,card.w);
+   if(!ancestor)reserve(owner,card);
   }
   const maxWidth=items=>items.reduce((w,item)=>Math.max(w,item.w),0);
 
@@ -79,12 +91,19 @@
    const bank=widths.reduce((total,w)=>total+w,Math.max(0,count-1)*gap);
    columnsByOwner.set(node.id,columns);
 
-   const childWidth=spread?parts.reduce((sum,child)=>sum+child.w,gap*(parts.length-1)):maxWidth(parts);
+   const childWidth=spread?parts.reduce((sum,child)=>sum+child.contentWidth,gap*(parts.length-1)):parts.reduce((w,child)=>Math.max(w,child.contentWidth),0);
    const widthsOfRefs=references.get(node.id);
    let span=Math.max(bank,childWidth);
-   for(const width of widthsOfRefs?.values()||[])span+=(span?gap:0)+width;
-   const w=Math.max(titleWidth(node)+2*inset,hasText?220:nested?94:116,span+2*inset);
-   return {node,parts,columns,widths,bank,w,header,spread,childWidth};
+   for(const {width,viaMaterial} of widthsOfRefs?.values()||[]){
+    if(!viaMaterial)span+=(span?gap:0)+width;
+   }
+   // Keep the owned material in its original columns while the clip
+   // expands to make room for an external reference.
+   const contentWidth=Math.max(titleWidth(node)+2*inset,hasText?220:nested?94:116,span+2*inset);
+   const own=margins.get(node.id);
+   const childMargin=side=>parts.reduce((n,child)=>spread?n+child[side]:Math.max(n,child[side]),0);
+   const left=Math.max(own?.left||0,childMargin('left')),right=Math.max(own?.right||0,childMargin('right'));
+   return {node,parts,columns,widths,bank,w:contentWidth+left+right,contentWidth,left,right,header,spread,childWidth};
   }
 
   function placeCard(card,x,y,obstacles){
@@ -109,7 +128,7 @@
    numbers.set(id,number);
    let bottom=y+entry.header;
    if(entry.spread){
-    let childX=x+(entry.w-entry.childWidth)/2;
+    let childX=x+entry.left+(entry.contentWidth-entry.childWidth)/2-entry.parts.reduce((sum,c)=>sum+c.left,0);
     const rowY=bottom+20;
     for(const [index,child] of entry.parts.entries()){
      bottom=Math.max(bottom,placePart(child,childX,rowY,number+'.'+(index+1)));
@@ -124,7 +143,7 @@
     bottom+=inset-gap;
    }
    boxes.set(id,rect(x,y,entry.w,bottom-y));
-   let columnX=x+(entry.w-entry.bank)/2;
+   let columnX=x+entry.left+(entry.contentWidth-entry.bank)/2;
    let extent=bottom+stemLength(entry.node);
    for(const [i,column] of entry.columns.entries()){
     const channel=column.length>1?12:0,width=entry.widths[i]-channel;
@@ -137,16 +156,42 @@
    extentByPart.set(id,rect(x,y,entry.w,extent-y));
    return extent;
   }
-  for(const roots of tree.tracks.values()){
-   const start=trackOf(roots[0])||origin;
-   let x=start.x;
-   for(const [index,node] of roots.entries()){
-    const root=part(node);
-    placePart(root,x,start.y,String(index+1));
-    x+=root.w+partGap;
+  function placeTracks(){
+   for(const roots of tree.tracks.values()){
+    const start=trackOf(roots[0])||origin,entries=roots.map(node=>part(node));
+    let x=start.x-entries.reduce((sum,entry)=>sum+entry.left,0);
+    for(const [index,entry] of entries.entries()){
+     placePart(entry,x,start.y,String(index+1));
+     x+=entry.w+partGap;
+    }
    }
   }
-  return {...tree,boxes,numbers,columnsByOwner,extentByPart,childAxes,headerByPart};
+  placeTracks();
+  // Use the unexpanded arrangement each time. A nearby reference that
+  // straddles a clip boundary extends that edge. Distant free notes stay
+  // independent and cannot stretch a timeline across the canvas.
+  for(const [id,refs] of references){
+   const box=boxes.get(id);
+   let rootId=id;
+   while(tree.parents.has(rootId))rootId=tree.parents.get(rootId);
+   const row=tree.tracks.get(trackOf(tree.byId.get(rootId))?.id??null);
+   let left=0,right=0;
+   for(const [cardId,ref] of refs){
+    if(!ref.viaMaterial)continue;
+    const card=tree.byId.get(cardId);
+    if(card.y<box.y+heading||card.x>box.x+box.w+partGap||card.x+card.w<box.x-partGap)continue;
+    const center=card.x+card.w/2;
+    if(row.some(root=>{
+     const lane=boxes.get(root.id);
+     return root.id!==rootId&&center>=lane.x&&center<=lane.x+lane.w;
+    }))continue;
+    left=Math.max(left,box.x-card.x+inset);
+    right=Math.max(right,card.x+card.w+inset-box.x-box.w);
+   }
+   if(left||right)margins.set(id,{left,right});
+  }
+  if(margins.size)placeTracks();
+  return {...tree,boxes,numbers,columnsByOwner,extentByPart,childAxes,headerByPart,widthReferences};
  }
 
  function descendants(tree,id){

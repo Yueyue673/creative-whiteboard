@@ -1365,6 +1365,19 @@ function wireConflict(p,q,line){
  return t>0&&t<1&&s>0&&s<1?80:0;
 }
 function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channels=[],prior=null){
+ // A card can cover the actual bottom socket of a Part. Surface the wire
+ // at the near rim before going around the card to its authored port.
+ const originalP=p,originalQ=q;
+ const source=boxes.find(box=>box.id===sourceId),target=boxes.find(box=>box.id===targetId);
+ function coveredOutlet(point,side,owner,card,cardSide){
+  if(side!=='bottom'||!owner?.part||!card||card.part||point.x<=card.x||point.x>=card.x+card.w||
+     point.y<card.y||point.y>=card.y+card.h||card.y<=owner.y)return null;
+  const right=cardSide==='right'||cardSide!=='left'&&point.x-card.x>card.x+card.w-point.x;
+  return {point:{x:point.x,y:card.y-10},side:right?'right':'left'};
+ }
+ const exit=coveredOutlet(p,from,source,target,to),entry=coveredOutlet(q,to,target,source,from);
+ if(exit){p=exit.point;from=exit.side}
+ if(entry){q=entry.point;to=entry.side}
  // Turn inside the available gap before entering a neighbouring card.
  function lead(point,side,length,owner){
   const {x:dx,y:dy}=connectorVectors[side];
@@ -1430,7 +1443,7 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channel
  if(prior&&distance>0){
   tryOpenPath([p,q]);
   // An unobstructed straight segment is the shortest possible result.
-  if(best&&best.score<=distance+16.000001){
+  if(!exit&&!entry&&best&&best.score<=distance+16.000001){
    prior.push([p,q]);
    return {path:'M '+p.x+' '+p.y+' L '+q.x+' '+q.y,mid:best.mid};
   }
@@ -1518,6 +1531,8 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channel
    consider([{x:x1,y:a.y},{x:x1,y},{x:x2,y},{x:x2,y:b.y}]);
  }
  const points=best?.points||[p,a,{x:(a.x+b.x)/2,y:a.y},{x:(a.x+b.x)/2,y:b.y},b,q];
+ if(exit)points.unshift(originalP);
+ if(entry)points.push(originalQ);
  const path=window.whiteboardStoryLayout?.wirePath(points)||points.map((pt,i)=>(i?'L ':'M ')+pt.x+' '+pt.y).join(' ');
  if(prior)for(let i=1;i<points.length;i++)prior.push([points[i-1],points[i]]);
  return {path,mid:best?.mid||{x:midX,y:midY}};

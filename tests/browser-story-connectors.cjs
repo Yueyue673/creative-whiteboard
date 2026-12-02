@@ -458,9 +458,76 @@ async function checkGutterRoutes(page){
       }
       results.push({clear,length});
     }
+    // Source socket inside the target. The path must emerge above its
+    // top edge and pass outside a side before arriving at the bottom.
+    const clip={...box('clip',0,0,210,42),part:true},card=box('card',5,40,175,100);
+    const p={x:105,y:58},q={x:92.5,y:140};
+    for(const reversed of [false,true]){
+      const sides={p:reversed?q:p,q:reversed?p:q,from:'bottom',to:'bottom'};
+      const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+      line.setAttribute('d',connectorWire(sides,[clip,card],reversed?'card':'clip',reversed?'clip':'card','',[],[]).path);
+      const points=Array.from({length:101},(_,i)=>line.getPointAtLength(line.getTotalLength()*i/100));
+      if(reversed)points.reverse();
+      const clear=points.some(pt=>pt.y<card.y)&&points.some(pt=>pt.y>65&&pt.y<110&&(pt.x<card.x||pt.x>card.x+card.w));
+      results.push({clear:clear&&Math.hypot(points[0].x-p.x,points[0].y-p.y)<.01&&Math.hypot(points.at(-1).x-q.x,points.at(-1).y-q.y)<.01,
+        length:line.getTotalLength(),limit:2*(card.w+card.h)});
+    }
     return results;
   });
-  for(const route of results){assert(route.clear,'the painted wire crossed the adjacent card');assert(route.length<400,'the route took a board-wide detour')}
+  for(const route of results){assert(route.clear,'the painted wire crossed the adjacent card');assert(route.length<(route.limit??400),'the route took a board-wide detour')}
+}
+async function checkLooseMaterial(browser,base){
+  const part=(id,storyOrder)=>({id,title:id,type:'frame',storyRole:'part',storyOrder,x:0,y:0,w:160,h:42});
+  const note=(id,x,y,w,h)=>({id,title:id,type:'note',sizeMode:'manual',x,y,w,h});
+  const data={format:'creative-board',version:1,name:'窄段落外的参考',view:{x:65,y:70,z:1},storyOrigin:{x:0,y:0},
+    nodes:[part('clip',0),{...note('owned',0,0,200,96),storyParent:'clip'},note('loose',160,265,140,80)],
+    edges:[{id:'ref',from:'loose',to:'owned',fromSide:'top',toSide:'bottom',portsExplicit:true}]};
+  const saved=await fetch(base+'/api/boards/loose-material',{method:'PUT',headers:{'If-Match':'new','Content-Type':'application/json'},body:JSON.stringify(data)});
+  assert(saved.ok);
+  const page=await browser.newPage({viewport:{width:1280,height:850}});
+  await page.goto(base+'/?board=loose-material');
+  await page.waitForFunction(()=>pane(current())?.state()?.boardId==='loose-material'&&!pane(current()).state().loading);
+  const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  const box=id=>frame.locator('#nodes>[data-id="'+id+'"]').boundingBox();
+  const initial=await box('clip'),owned=await box('owned'),loose=await box('loose');
+  assert.equal(Math.round(initial.x+initial.width-loose.x-loose.width),10);
+  const x=loose.x+12,y=loose.y+14;
+  for(const cancel of [true,false]){
+    await page.mouse.move(x,y);await page.mouse.down();
+    for(const dx of [12,28]){
+      await page.mouse.move(x+dx,y,{steps:5});
+      const preview=await box('clip');
+      assert(Math.abs(preview.width-initial.width-dx)<1,'the right edge tracks the free note on each move');
+      assert.deepEqual(await box('owned'),owned);
+    }
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+    if(!cancel){
+      assert.equal(await frame.evaluate(()=>board.nodes.find(n=>n.id==='loose').storyParent??null),null);
+      assert.deepEqual(await frame.evaluate(()=>board.edges),data.edges);
+      await page.keyboard.press('Control+z');
+    }
+    assert.deepEqual(await box('clip'),initial);assert.deepEqual(await box('loose'),loose);
+  }
+  const left=await frame.evaluate(()=>{
+    const nodes=board.nodes.map(n=>n.id==='loose'?{...n,x:-28}:n);
+    const layout=whiteboardStoryLayout.layout(nodes,board.storyOrigin,()=>0,board.edges);
+    return [layout.boxes.get('clip').x,layout.boxes.get('owned').x];
+  });
+  assert.deepEqual(left,[-38,10],'a left overhang extends the heading without displacing the material');
+  const spans=await frame.evaluate(()=>{
+    const root=board.nodes.find(n=>n.id==='clip');
+    const nodes=[...board.nodes.map(n=>n.id==='owned'?{...n,storyParent:'detail'}:n),
+      {...root,id:'scene',storyParent:'clip'},{...root,id:'detail',storyParent:'scene'}];
+    const widths=edges=>{
+      const {boxes}=whiteboardStoryLayout.layout(nodes,board.storyOrigin,()=>0,edges);
+      return ['detail','scene','clip'].map(id=>boxes.get(id).w);
+    };
+    return [widths([]),widths(board.edges)];
+  });
+  const growth=spans[1].map((width,i)=>width-spans[0][i]);
+  assert(growth[0]>0&&growth.every(amount=>amount===growth[0]),'material references expand child, parent and grandparent');
+  await page.close();
 }
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-socket-trial-'));
@@ -478,6 +545,7 @@ async function run(){
     const response=await fetch(base+'/api/boards/connections',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'new'},body:JSON.stringify(sample)});
     assert.equal(response.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+    await checkLooseMaterial(browser,base);
     await exerciseSharedReference(browser,base);
     await exerciseOutletGeometry(browser,base);
     await exercise(browser,base,sample);
