@@ -384,10 +384,15 @@ async function exerciseSharedReference(browser,base){
   await page.goto(base+'/?board=shared-room');
   await page.waitForFunction(()=>pane(current())?.state()?.boardId==='shared-room'&&!pane(current()).state().loading);
   const frame=await(await page.evaluateHandle(()=>frames.get(current().id))).asElement().contentFrame();
+  await checkGutterRoutes(frame);
   const node=id=>frame.locator('#nodes>[data-id="'+id+'"]');
   const state=()=>frame.evaluate(()=>clone({nodes:board.nodes,edges:board.edges}));
   const original=await state(),short=await node('still').boundingBox(),sound=await node('sound').boundingBox();
   const wire=frame.locator('[data-edge=link-opening] .connector-line');
+  await node('opening').locator('h3').hover();
+  const focused=await frame.locator('.story-material-in-focus').evaluateAll(cards=>cards.map(el=>el.dataset.id).sort());
+  assert.deepEqual(focused,['portrait','still'],'hover traces only this segment’s attached material');
+  assert.deepEqual(await state(),original);
   const originalPath=await wire.getAttribute('d');
   const otherWire=frame.locator('[data-edge=link-ending] .connector-line');
   const previous=await otherWire.getAttribute('d'),offset=await(await frame.frameElement()).boundingBox();
@@ -429,6 +434,34 @@ async function exerciseSharedReference(browser,base){
   console.log('A shared reference remains free in a ragged card row and at a distance; live path, widths, endpoints and undo verified.');
 }
 
+// Explicit side ports must turn inside a 12px card gutter, even if the
+// target is across the row. Exercise each orientation with a tall bystander.
+async function checkGutterRoutes(page){
+  const results=await page.evaluate(()=>{
+    const box=(id,x,y,w,h)=>({id,x,y,w,h,inkHeight:h});
+    const boxes=[box('source',0,0,150,100),box('neighbour',162,0,160,116),box('target',362,-35,180,100),
+      box('portrait',554,-35,90,340)];
+    const results=[];
+    for(const vertical of [false,true])for(const reverse of [false,true]){
+      const scene=vertical?boxes.map(b=>box(b.id,b.y,b.x,b.h,b.w)):boxes;
+      const ends=vertical?{p:{x:50,y:150},q:{x:15,y:362},from:'bottom',to:'top'}:
+        {p:{x:150,y:50},q:{x:362,y:15},from:'right',to:'left'};
+      const sides=reverse?{p:ends.q,q:ends.p,from:ends.to,to:ends.from}:ends;
+      const route=connectorWire(sides,scene,reverse?'target':'source',reverse?'source':'target','回到门口',[],[]);
+      const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+      line.setAttribute('d',route.path);
+      const neighbour=scene[1],length=line.getTotalLength();
+      let clear=true;
+      for(let d=0;d<=length;d++){
+        const pt=line.getPointAtLength(d);
+        if(pt.x>neighbour.x&&pt.x<neighbour.x+neighbour.w&&pt.y>neighbour.y&&pt.y<neighbour.y+neighbour.h)clear=false;
+      }
+      results.push({clear,length});
+    }
+    return results;
+  });
+  for(const route of results){assert(route.clear,'the painted wire crossed the adjacent card');assert(route.length<400,'the route took a board-wide detour')}
+}
 async function run(){
   const root=path.resolve(__dirname,'..'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'wb-socket-trial-'));
   const port=await require('./browser-port.cjs')(),base='http://127.0.0.1:'+port;

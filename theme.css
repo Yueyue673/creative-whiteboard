@@ -565,7 +565,16 @@ body #workspaceSidebar #wfPickedBar #collectAttachments{align-self:auto;margin:0
 }
 :root[data-appearance="archive-paper"] #links .story-ownership-lines .story-bank{fill:none;stroke:none}
 :root[data-appearance="archive-paper"] #links .story-ownership-lines .story-card-bank>.story-bank{
- fill:color-mix(in srgb,var(--archive-stock) 22%,transparent)
+ fill:color-mix(in srgb,#858f78 9%,transparent)
+}
+:root[data-appearance="archive-paper"] #edgePaths:not(.story-line-focus)>.story-cross-reference:not(:hover,.selected) .connector-line{
+ opacity:.56
+}
+:root[data-appearance="archive-paper"] #links .story-unused-outlet:not(.story-line-related)>:is(.story-stem,.story-hub){
+ opacity:.42
+}
+:root[data-appearance="archive-paper"] #nodes>.node.story-material-in-focus:not(.active){
+ outline:1px solid var(--archive-guide);outline-offset:1px
 }
 :root[data-appearance="archive-paper"] #links .story-ownership-lines .story-line-related>.story-bank{
  fill:color-mix(in srgb,var(--archive-guide) 7%,transparent);

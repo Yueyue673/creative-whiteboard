@@ -172,11 +172,11 @@
   paintedTree=result;paintedBoxes=boxes;lastFocus=null;
   const previous=connectorBoard===board?implicitEdges:new Map();
   connectorBoard=board;implicitEdges=new Map();ownedRoutes=new Map();branchCards=new Map();
-  const authored=new Map(),ids=new Set(),occupied=new Map();
+  const authored=new Map(),ids=new Set(),occupied=new Map(),linkedNodes=new Set();
   previewHiddenBranches.clear();
   routingChannels.clear();
   withConnectorGeometry(()=>{for(const edge of board.edges){
-   ids.add(edge.id);
+   ids.add(edge.id);linkedNodes.add(edge.from);linkedNodes.add(edge.to);
    const forward=result.parents.get(edge.to)===edge.from&&usesPartOutlet(edge,edge.from,edge.to);
    const reverse=result.parents.get(edge.from)===edge.to&&usesPartOutlet(edge,edge.to,edge.from);
    if(edge.storyBranch===true&&!forward&&!reverse&&gesture?.base&&
@@ -208,6 +208,7 @@
    existing.delete(id);
    if(!group){group=svg('g');group.dataset.storyOwner=id;ownershipLines.append(group)}
    group.classList.toggle('story-card-bank',cardCount>1);
+   group.classList.toggle('story-unused-outlet',!targets.length&&!linkedNodes.has(id));
    if(bank)paintBank(group,bank,looseBoxes);
    else group.querySelectorAll('.story-bank,.story-bank-mask').forEach(el=>el.remove());
    ownershipPath(group,'story-stem','M '+source.x+' '+source.y+' V '+joint.y);
@@ -268,13 +269,15 @@
     child=parent;
    }
   }
-  for(const el of host.children){
-   const id=el.dataset.id;
-   el.classList.toggle('story-inspected-owner',owners.has(id));
-   el.classList.toggle('story-ancestor',ancestry.has(id));
-  }
   for(const id of selected){
    if(isPart(tree.byId.get(id)))for(const child of descendants(tree,id))focused.add(child);
+  }
+  for(const el of host.children){
+   const id=el.dataset.id,parent=tree.parents.get(id);
+   el.classList.toggle('story-material-in-focus',isPart(tree.byId.get(parent))&&!role(tree.byId.get(id))&&
+    (focused.has(parent)||focused.has(id)));
+   el.classList.toggle('story-inspected-owner',owners.has(id));
+   el.classList.toggle('story-ancestor',ancestry.has(id));
   }
   ownershipLines.classList.toggle('story-line-focus',focused.size>0);
   for(const group of ownershipLines.children){
@@ -292,15 +295,19 @@
    if(path)ownershipPath(group,'story-hierarchy-trail',path);
    else group.querySelector('.story-hierarchy-trail')?.remove();
   }
-  const matches=new Set();
+  const matches=new Set(),crossGroup=new Set();
   manual.classList.toggle('story-line-focus',focused.size>0);
+  const partFor=id=>isPart(tree.byId.get(id))?id:tree.parents.get(id);
   for(const edge of board.edges){
    if(edgeId?edge.id===edgeId:focused.has(edge.from)||focused.has(edge.to))matches.add(edge.id);
+   const from=partFor(edge.from),to=partFor(edge.to);
+   if(from!==to&&(isPart(tree.byId.get(from))||isPart(tree.byId.get(to))))crossGroup.add(edge.id);
   }
   for(const line of manual.children){
    const id=line.dataset.edge;
    if(!id)continue;
    line.classList.toggle('story-line-related',matches.has(id));
+   line.classList.toggle('story-cross-reference',crossGroup.has(id));
    line.classList.toggle('story-reference-hidden',referencesHidden&&tree.roots.length>0&&!branchCards.has(id));
   }
  }

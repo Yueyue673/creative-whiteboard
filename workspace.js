@@ -1365,9 +1365,21 @@ function wireConflict(p,q,line){
  return t>0&&t<1&&s>0&&s<1?80:0;
 }
 function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channels=[],prior=null){
- const lead=(p,side,length)=>({x:p.x+connectorVectors[side].x*length,y:p.y+connectorVectors[side].y*length});
+ // Turn inside the available gap before entering a neighbouring card.
+ function lead(point,side,length,owner){
+  const {x:dx,y:dy}=connectorVectors[side];
+  for(const box of boxes){
+   if(box.id===owner)continue;
+   const across=dx?point.y:point.x,low=dx?box.y:box.x,high=low+(dx?box.inkHeight:box.w);
+   if(across<low-4||across>high+4)continue;
+   const gap=dx>0?box.x-point.x:dx<0?point.x-box.x-box.w:
+    dy>0?box.y-point.y:point.y-box.y-box.inkHeight;
+   if(gap>=0)length=Math.min(length,gap/2);
+  }
+  return {x:point.x+dx*length,y:point.y+dy*length};
+ }
  const distance=Math.hypot(q.x-p.x,q.y-p.y),stub=Math.min(26,Math.max(4,distance/3));
- const a=lead(p,from,stub),b=lead(q,to,channels.length?Math.min(8,stub):stub);
+ const a=lead(p,from,stub,sourceId),b=lead(q,to,channels.length?Math.min(8,stub):stub,targetId);
  const midX=(a.x+b.x)/2,midY=(a.y+b.y)/2;
  const xs=new Set([midX]),ys=new Set([midY]);
  for(const channel of channels){
@@ -1387,8 +1399,13 @@ function connectorWire({p,q,from,to},boxes=[],sourceId,targetId,label='',channel
  // Test the direct line, then a single bend just outside a blocking card.
  // Ports retain their exit direction, including when the target moves.
  const outward=(side,dx,dy)=>dx*connectorVectors[side].x+dy*connectorVectors[side].y>.18*Math.hypot(dx,dy);
- const labelFits=mid=>!labelLines.length||boxes.every(box=>mid.x+halfWidth<box.x||mid.x-halfWidth>box.x+box.w||
-  mid.y-3<box.y||mid.y-22-(labelLines.length-1)*16>box.y+box.h);
+ function labelFits(mid){
+  if(!labelLines.length)return true;
+  const left=mid.x-halfWidth,right=mid.x+halfWidth,top=mid.y-22-(labelLines.length-1)*16,bottom=mid.y-3;
+  return boxes.every(box=>right<box.x||left>box.x+box.w||bottom<box.y||top>box.y+box.h)&&
+   channels.every(lane=>lane.vertical?lane.at<left||lane.at>right||lane.end<top||lane.start>bottom:
+    lane.at<top||lane.at>bottom||lane.end<left||lane.start>right);
+ }
  const occupied=nearby.concat(channels.map(lane=>lane.vertical?
   [{x:lane.at,y:lane.start},{x:lane.at,y:lane.end}]:[{x:lane.start,y:lane.at},{x:lane.end,y:lane.at}]));
  function tryOpenPath(points){
